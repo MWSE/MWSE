@@ -4930,8 +4930,13 @@ namespace mwse::lua {
 	// Patch sourceless objects so they don't get deleted when drunk.
 	//
 
-	bool __fastcall SafeSourcelessDeleteFromRetiredEffect(TES3::Alchemy* alchemy) {
-		return alchemy->sourceMod || alchemy->getSourceless();
+	static TES3::GameFile* __fastcall SafeSourcelessDeleteFromRetiredEffect(TES3::Alchemy* alchemy) {
+		if (alchemy->getSourceless()) {
+			// Return a dummy representation. The actual return value isn't read. It just needs to be a non-zero DWORD.
+			return reinterpret_cast<TES3::GameFile*>(0xFFFFFFFF);
+		}
+
+		return alchemy->sourceMod;
 	}
 
 	//
