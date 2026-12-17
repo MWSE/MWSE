@@ -1,6 +1,7 @@
 #include "TES3ActorAnimationController.h"
 #include "TES3AnimationData.h"
 #include "TES3DataHandler.h"
+#include "TES3Util.h"
 
 #include "NINode.h"
 #include "NIKeyframeManager.h"
@@ -16,6 +17,9 @@ namespace TES3 {
 	constexpr int BaseAnimSourceIndex = 2;
 	constexpr int OverrideSourceIndex = 0;
 	constexpr int BodySectionCount = 3;
+
+	// Engine sign-extends animGroupSourceIndices, limiting usable indices to 0..127.
+	constexpr int MaxSourceCount = 128;
 	constexpr float fixedPointSpeedScale = 256.0f;
 
 	//
@@ -63,11 +67,6 @@ namespace TES3 {
 	const auto TES3_AnimationData_setHeadNode = reinterpret_cast<void(__thiscall*)(AnimationDataVanilla*, NI::Node*)>(0x4704B0);
 	void AnimationDataVanilla::setHeadNode(NI::Node* head) {
 		TES3_AnimationData_setHeadNode(this, head);
-	}
-
-	const auto TES3_AnimationData_setSourceKeyframes = reinterpret_cast<bool(__thiscall*)(AnimationDataVanilla*, KeyframeDefinition*, int, bool)>(0x46BA30);
-	bool AnimationDataVanilla::setSourceKeyframes(KeyframeDefinition* kfData, int sourceIndex, bool isBiped) {
-		return TES3_AnimationData_setSourceKeyframes(this, kfData, sourceIndex, isBiped);
 	}
 
 	const auto TES3_AnimationData_updateMovementDelta = reinterpret_cast<bool(__thiscall*)(AnimationDataVanilla*, float, NI::Point3*, bool)>(0x470320);
@@ -273,6 +272,30 @@ namespace TES3 {
 		return this;
 	}
 
+	const auto TES3_AnimationData_makeInPlace = reinterpret_cast<void(__thiscall*)(AnimationData*, NI::Sequence*)>(0x46BD50);
+	void AnimationData::makeInPlace(NI::Sequence* sequence) {
+		TES3_AnimationData_makeInPlace(this, sequence);
+	}
+
+	const auto TES3_AnimationData_linkAnimationSequenceToBones = reinterpret_cast<bool(__thiscall*)(AnimationData*, NI::Sequence**, int)>(0x46BB50);
+	bool AnimationData::linkAnimationSequenceToBones(NI::Sequence** sequences, int sourceIndex) {
+		// Split a clone so a failed split does not destroy the shared definition's sequence.
+		const auto original = sequences[0];
+		const auto copy = original && !sequences[1] ? original->clone() : nullptr;
+		if (!copy) {
+			return TES3_AnimationData_linkAnimationSequenceToBones(this, sequences, sourceIndex);
+		}
+
+		sequences[0] = copy;
+		if (TES3_AnimationData_linkAnimationSequenceToBones(this, sequences, sourceIndex)) {
+			original->release();
+			return true;
+		}
+
+		sequences[0] = original;
+		return false;
+	}
+
 	const auto TES3_AnimationData_dtor = reinterpret_cast<void(__thiscall*)(AnimationData*)>(0x46B830);
 	void AnimationData::dtor() {
 		const auto NI_Sequence_deleting_dtor = reinterpret_cast<void(__thiscall*)(NI::Sequence*, char)>(0x4F05E0);
@@ -316,19 +339,51 @@ namespace TES3 {
 	}
 
 	bool AnimationData::setSourceKeyframes(KeyframeDefinition* kfData, int sourceIndex, bool isBiped) {
-		if (sourceIndex >= customAnimDefinitions.size()) {
-			// Allocate space for the new source. The engine will write to the sequence group for the source.
+		if (sourceIndex < 0 || sourceIndex >= MaxSourceCount) {
+			return false;
+		}
+
+		if (size_t(sourceIndex) >= customAnimDefinitions.size()) {
+			// Allocate space for the new source.
 			customAnimDefinitions.resize(sourceIndex + 1);
 			customSources.resize(sourceIndex + 1);
 		}
 
-		// Store anim source. This is read by extension code inside setSourceKeyframes.
+		auto& source = customSources[sourceIndex];
+		if (actorNode == nullptr || kfData == nullptr || !kfData->hasLowerSequence() || source.lower) {
+			return false;
+		}
+
+		// Store anim source before splitting so getSequenceName can read it.
 		customAnimDefinitions[sourceIndex] = kfData;
 
-		// Call original function, which has some patches applied.
-		bool result = TES3_AnimationData_setSourceKeyframes(this, kfData, sourceIndex, isBiped);
+		// Name clones after their destination source so NI::KeyframeManager entries never collide.
+		const auto nameClone = [&](NI::Sequence* clone, int bodySection) {
+			mwse::tes3::setDataString(&clone->name, (getSequenceName(sourceIndex, bodySection) + '$').c_str());
+		};
 
-		if (result && isBiped) {
+		makeInPlace(kfData->sequences[0]);
+		if (isBiped && actorNode->getObjectByName("Bip01")) {
+			if (!linkAnimationSequenceToBones(kfData->sequences, sourceIndex)) {
+				mwse::tes3::logAndShowError("%s animation keyframes do not belong to anim groups!\r\n", kfData->filename);
+				customAnimDefinitions[sourceIndex] = nullptr;
+				return false;
+			}
+
+			for (int bodySection = 0; bodySection < BodySectionCount; ++bodySection) {
+				if (auto clone = source.at(bodySection)) {
+					nameClone(clone, bodySection);
+				}
+			}
+		}
+		else {
+			source.lower = kfData->sequences[0]->clone(true);
+			if (sourceIndex >= VanillaSourceCount) {
+				nameClone(source.lower, 0);
+			}
+		}
+
+		if (isBiped) {
 			// Check cloned sequences for bones that don't exist and remove them.
 			for (int bodySection = 0; bodySection < BodySectionCount; ++bodySection) {
 				auto seq = customSources[sourceIndex].at(bodySection);
@@ -338,7 +393,7 @@ namespace TES3 {
 
 				// Re-implementation of remove_if on both arrays that handles TArray object lifetimes correctly.
 				int removeIndex = 0;
-				for (int i = 0; i < seq->objectNames.endIndex; ++i) {
+				for (int i = 0; i < int(seq->objectNames.endIndex); ++i) {
 					if (actorNode->getObjectByName(seq->objectNames[i])) {
 						if (removeIndex < i) {
 							std::swap(seq->objectNames.at(i), seq->objectNames.at(removeIndex));
@@ -347,7 +402,7 @@ namespace TES3 {
 						++removeIndex;
 					}
 				}
-				for (int i = removeIndex; i < seq->objectNames.endIndex; ++i) {
+				for (int i = removeIndex; i < int(seq->objectNames.endIndex); ++i) {
 					// mwse::log::getLog() << "[AnimLoader] Discarding unmatched bone '" << seq->objectNames.at(i) << "' from " << actorNode->getName() << std::endl;
 					se::memory::_delete(seq->objectNames.at(i));
 					seq->objectNames.at(i) = nullptr;
@@ -357,7 +412,13 @@ namespace TES3 {
 				seq->controllers.endIndex = removeIndex;
 			}
 		}
-		return result;
+
+		for (int bodySection = 0; bodySection < BodySectionCount; ++bodySection) {
+			if (auto seq = source.at(bodySection)) {
+				manager->addSequence(seq);
+			}
+		}
+		return true;
 	}
 
 	void AnimationData::mergeAnimGroup(AnimationGroup* animGroup, int sourceIndex) {
@@ -409,6 +470,18 @@ namespace TES3 {
 
 		mergeAnimGroups(kfData->animationGroups, OverrideSourceIndex);
 		return true;
+	}
+
+	const auto TES3_animationSequenceNames = reinterpret_cast<const char**>(0x7889CC);
+
+	std::string AnimationData::getSequenceName(int sourceIndex, int bodySection) const {
+		if (sourceIndex < VanillaSourceCount) {
+			return TES3_animationSequenceNames[sourceIndex * BodySectionCount + bodySection];
+		}
+
+		// Skip "Special Anim " to get the section name.
+		const auto sectionName = TES3_animationSequenceNames[bodySection] + 0xD;
+		return fmt::format("{} ({})", customAnimDefinitions.at(sourceIndex)->filename, sectionName);
 	}
 
 	void AnimationData::mergeAnimGroups(AnimationGroup* firstGroup, int sourceIndex) {
@@ -832,32 +905,6 @@ namespace TES3 {
 	}
 	const size_t patchAddData_size = 0x2;
 
-	__declspec(naked) AnimationDataVanilla::SequenceGroup* setSourceKeyFrames_getSequenceGroup() {
-		__asm {
-			mov ebp, [esi + CUSTOM_SOURCES_OFFSET]	// ebp = esi->customSources.begin
-			lea eax, [edi + edi*2]
-			lea ebp, [ebp + eax*4]	// ebp = ebp + edi * sizeof(SequenceGroup)
-			ret
-		}
-	}
-
-	__declspec(naked) void patchSetSourceKeyFrames1() {
-		__asm {
-			mov eax, [ebp + 4]		// eax = sequenceGroup.upper
-		}
-	}
-	const size_t patchSetSourceKeyFrames1_size = 0x3;
-
-	__declspec(naked) void patchSetSourceKeyFrames2() {
-		__asm {
-			nop
-			nop
-			nop
-			mov ecx, [ebp + 8]		// ecx = sequenceGroup.leftArm
-		}
-	}
-	const size_t patchSetSourceKeyFrames2_size = 0x6;
-
 	const BYTE patchLinkAnimSequences1[] = {
 		0x74, 0x0B		// jmp short
 	};
@@ -949,22 +996,8 @@ namespace TES3 {
 	const size_t patchSetAnimationStateDirect_size = 3;
 
 	const auto NI_Sequence_ctor = reinterpret_cast<NI::Sequence* (__thiscall*)(NI::Sequence*, const char*, unsigned int, unsigned int)>(0x70F470);
-	const auto TES3_animationSequenceNames = reinterpret_cast<const char**>(0x7889CC);
 	NI::Sequence* __fastcall splitBodySectionSequences_newSequence(AnimationData* _this, DWORD _EDX_, NI::Sequence* seq, int bodySection, int sourceIndex) {
-		// Sequences require unique names, or their controllers will silently fail to activate.
-		if (sourceIndex < VanillaSourceCount) {
-			// Vanilla naming.
-			auto name = TES3_animationSequenceNames[sourceIndex * BodySectionCount + bodySection];
-			return NI_Sequence_ctor(seq, name, 1, 1);
-		}
-		else {
-			// Custom naming.
-			auto kfData = _this->customAnimDefinitions.at(sourceIndex);
-			auto sectionName = TES3_animationSequenceNames[bodySection] + 0xD;
-			char buffer[240];
-			std::snprintf(buffer, sizeof(buffer), "%s (%s)", kfData->filename, sectionName);
-			return NI_Sequence_ctor(seq, buffer, 1, 1);
-		}
+		return NI_Sequence_ctor(seq, _this->getSequenceName(sourceIndex, bodySection).c_str(), 1, 1);
 	}
 
 	__declspec(naked) NI::Sequence* patchSplitBodySectionSequences() {
@@ -1197,11 +1230,6 @@ namespace TES3 {
 		// Patch every keyframeSources access.
 		genCallUnprotected(0x46B979, reinterpret_cast<DWORD>(addData_getLowerGroup), 0x9);
 		writePatchCodeUnprotected(0x46B982, reinterpret_cast<BYTE*>(patchAddData), patchAddData_size);
-
-		genCallUnprotected(0x46BA50, reinterpret_cast<DWORD>(setSourceKeyFrames_getSequenceGroup), 0xA);
-		genNOPUnprotected(0x46BAAE, 0xA);
-		writePatchCodeUnprotected(0x46BAB8, reinterpret_cast<BYTE*>(patchSetSourceKeyFrames1), patchSetSourceKeyFrames1_size);
-		writePatchCodeUnprotected(0x46BAC1, reinterpret_cast<BYTE*>(patchSetSourceKeyFrames2), patchSetSourceKeyFrames2_size);
 
 		writeBytesUnprotected(0x46BCF2, patchLinkAnimSequences1, patchLinkAnimSequences1_size);
 		writePatchCodeUnprotected(0x46BCFC, reinterpret_cast<BYTE*>(patchLinkAnimSequences2), patchLinkAnimSequences2_size);
