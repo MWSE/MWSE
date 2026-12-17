@@ -224,69 +224,42 @@ namespace TES3 {
 		return frame / 15.0f;
 	}
 
-	std::string textAsLowercase(const std::string_view& text) {
-		std::string lowered{ text };
-		std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char c) { return std::tolower(c); });
-		return lowered;
-	}
-
 	struct TextKeyParser {
 		using string = std::string;
 		using string_view = std::string_view;
-
-		struct ActionIndex {
-			enum {
-				Looping_Start = 0,
-				Looping_End = 1,
-				CreatureAttack_End = 2,
-				Looping_LoopStart = 2,
-				Looping_LoopEnd = 3,
-			};
-		};
+		using ActionIndex = AnimationGroup::ActionIndex;
 
 		KeyframeDefinition* kfData;
 		AnimationGroup* firstGroup;
 		AnimationGroup* lastGroup;
 		std::vector<AnimationGroup*> activeAnimGroups;
 		std::vector<AnimationGroup*> expireGroups;
-		Creature* matchedCreature;
+		std::optional<Creature*> matchedCreature;
 
-		static inline std::unordered_map<string, AnimGroupID> mapAnimationNames;
-
-		TextKeyParser(KeyframeDefinition* _kfData) : kfData(_kfData), firstGroup(nullptr), lastGroup(nullptr), matchedCreature(nullptr) {}
+		TextKeyParser(KeyframeDefinition* _kfData) : kfData(_kfData), firstGroup(nullptr), lastGroup(nullptr) {}
 
 		int parse(NI::Sequence* sequence, const char* meshPath);
+		Creature* getMatchedCreature();
 		void parseNoteAction(float time, std::string_view noteKey, std::string_view noteValue);
 		void parseNoteSound(float time, std::string_view noteKey, std::string_view noteValue);
 		void parseNoteLuaEvent(float time, std::string_view noteKey, std::string_view noteValue);
 		float measureRootMovementSpeedOverLoop(NI::TimeController* rootController, AnimationGroup* animGroup);
 		void testResult(NI::Sequence* sequence, const char* meshPath);
-		static void preCacheMappings();
+
+		static const std::unordered_map<string, AnimGroupID>& getAnimationNameMap();
 	};
 
 	const auto TES3_soundGenGenericNames = reinterpret_cast<const char**>(0x7B064C);
 	const auto TES3_soundGenGenericNamesEnd = TES3_soundGenGenericNames + 8;
 	const auto TES3_animGroupNames = reinterpret_cast<const char**>(0x78A970);
-	const auto TES3_animGroupActionIds = reinterpret_cast<int*>(0x78B300);
-	const auto TES3_animActionTextByActionClass = reinterpret_cast<const char**>(0x78ABC8);
+
+	constexpr int MaxGroupActions = 39;
+	const auto TES3_animGroupActionIds = reinterpret_cast<const int(*)[MaxGroupActions]>(0x78B300);
+
+	constexpr int ActionClassCount = int(AnimGroupActionClass::MeleeWeapon) + 1;
+	const auto TES3_animActionTextByActionClass = reinterpret_cast<const char* const(*)[ActionClassCount]>(0x78ABC8);
 
 	int TextKeyParser::parse(NI::Sequence* sequence, const char* meshPath) {
-		// Pre-convert animation string tables.
-		preCacheMappings();
-
-		// Find creature for soundgens by matching meshPath.
-		auto records = DataHandler::get()->nonDynamicData;
-		matchedCreature = nullptr;
-		for (auto iterObject : *records->list) {
-			if (iterObject->objectType == ObjectType::Creature) {
-				auto creatureMeshPath = iterObject->getModelPath();
-				if (_stricmp(creatureMeshPath, meshPath) == 0) {
-					matchedCreature = static_cast<Creature*>(iterObject);
-					break;
-				}
-			}
-		}
-
 		// Currently active animations.
 		// Animation notes can overlap multiple anims, but only for action classes 0-2.
 		AnimationGroup* lastAnimGroup = nullptr;
@@ -321,7 +294,7 @@ namespace TES3 {
 					while (valueBegin != note.end() && *valueBegin == ' ') { ++valueBegin; }
 
 					std::string noteKey{ noteBegin, (size_t)std::distance(note.begin(), splitAt) };
-					std::string noteValue{ &*valueBegin, (size_t)std::distance(valueBegin, note.end()) };
+					std::string noteValue{ valueBegin, note.end() };
 
 					entries.push_back({ key.time, std::move(noteKey), std::move(noteValue) });
 				}
@@ -397,15 +370,38 @@ namespace TES3 {
 		return groupCount;
 	}
 
+	Creature* TextKeyParser::getMatchedCreature() {
+		if (matchedCreature.has_value()) {
+			return matchedCreature.value();
+		}
+
+		// Find the creature for generic SoundGen notes by matching the mesh path.
+		auto records = DataHandler::get()->nonDynamicData;
+		matchedCreature = nullptr;
+		for (auto object : *records->list) {
+			if (object->objectType != ObjectType::Creature) {
+				continue;
+			}
+
+			const auto creatureMeshPath = object->getModelPath();
+			if (creatureMeshPath && _stricmp(creatureMeshPath, kfData->filename) == 0) {
+				matchedCreature = static_cast<Creature*>(object);
+				break;
+			}
+		}
+		return matchedCreature.value();
+	}
+
 	void TextKeyParser::parseNoteAction(float time, std::string_view noteKey, std::string_view noteValue) {
 		// Check for animation name. Vanilla animations are indexed by an id, while all others are by string.
-		string lowercaseName = textAsLowercase(noteKey);
+		string lowercaseName = se::string::to_lower_copy(noteKey);
 		bool isNamedAnim = false;
 		AnimGroupID matchedGroupId = AnimGroupID::Idle9;
 		AnimationGroup* newGroup = nullptr;
 
-		auto iterAnimName = mapAnimationNames.find(lowercaseName);
-		if (iterAnimName != mapAnimationNames.end()) {
+		const auto& animationNames = getAnimationNameMap();
+		auto iterAnimName = animationNames.find(lowercaseName);
+		if (iterAnimName != animationNames.end()) {
 			// Vanilla name.
 			matchedGroupId = iterAnimName->second;
 		}
@@ -423,57 +419,53 @@ namespace TES3 {
 			}
 			else if (se::string::istarts_with(noteValue, "AsGroup ")) {
 				// Check for behave-as-group assignment key. Named anims without AsGroup default to Idle9, set above.
-				string asGroup = textAsLowercase(noteValue.substr(8));
-				iterAnimName = mapAnimationNames.find(asGroup);
-				matchedGroupId = (iterAnimName != mapAnimationNames.end()) ? iterAnimName->second : AnimGroupID::Idle9;
+				string asGroup = se::string::to_lower_copy(noteValue.substr(8));
+				iterAnimName = animationNames.find(asGroup);
+				matchedGroupId = (iterAnimName != animationNames.end()) ? iterAnimName->second : AnimGroupID::Idle9;
 				if constexpr (DEBUG_ANIM_PARSER) {
 					mwse::log::getLog() << "[AnimParser] '" << lowercaseName << "' AsGroup '" << asGroup << "' = " << int(matchedGroupId) << std::endl;
 				}
-				{
-					// Clear all active anims.
-					activeAnimGroups.clear();
 
-					// Construct new anim group.
-					newGroup = se::memory::_new<AnimationGroup>();
-					newGroup->ctor(int(matchedGroupId));
-					activeAnimGroups.emplace_back(newGroup);
-				}
+				// Clear all active anims.
+				activeAnimGroups.clear();
+
+				// Construct new anim group.
+				newGroup = se::memory::_new<AnimationGroup>();
+				newGroup->ctor(int(matchedGroupId));
+				activeAnimGroups.emplace_back(newGroup);
 			}
 		}
 
 		auto actionClass = AnimationGroup::getActionClass(matchedGroupId);
-		auto iterActionIndex = &TES3_animGroupActionIds[39 * int(matchedGroupId)];
 
-		for (int i = 0; i < 39 && *iterActionIndex != -1; ++i, ++iterActionIndex) {
-			auto actionIndex = *iterActionIndex;
-			auto actionText = TES3_animActionTextByActionClass[8 * actionIndex + int(actionClass)];
+		for (int actionIndex : TES3_animGroupActionIds[int(matchedGroupId)]) {
+			if (actionIndex == -1) {
+				break;
+			}
+			auto actionText = TES3_animActionTextByActionClass[actionIndex][int(actionClass)];
 
 			// Note this is a prefix match. e.g. actionText could be "Stop."
 			if (se::string::istarts_with(noteValue, actionText)) {
-				// Find if the animation group exists already. Check active anim groups first, then all groups.
-				// Activate group if not already active.
-				AnimationGroup* animGroup = nullptr;
-				auto iterMatchedGroup = std::find_if(
-					activeAnimGroups.begin(), activeAnimGroups.end(),
-					[&](AnimationGroup* g) { return g->groupId == matchedGroupId; }
-				);
-				if (iterMatchedGroup != activeAnimGroups.end()) {
-					animGroup = *iterMatchedGroup;
-				}
-				else if (isNamedAnim) {
-					auto itt = kfData->namedGroups.find(lowercaseName);
-					if (itt != kfData->namedGroups.end()) {
-						animGroup = itt->second;
-						activeAnimGroups.emplace_back(animGroup);
-					}
-				}
-				else {
-					for (auto g = firstGroup; g; g = g->nextGroup) {
-						if (g->groupId == matchedGroupId) {
-							animGroup = g;
-							activeAnimGroups.emplace_back(animGroup);
-							break;
+				// Resolve existing group by name or vanilla chain, not shared AsGroup id, then mark active.
+				AnimationGroup* animGroup = newGroup;
+				if (animGroup == nullptr) {
+					if (isNamedAnim) {
+						auto itt = kfData->namedGroups.find(lowercaseName);
+						if (itt != kfData->namedGroups.end()) {
+							animGroup = itt->second;
 						}
+					}
+					else {
+						for (auto g = firstGroup; g; g = g->nextGroup) {
+							if (g->groupId == matchedGroupId) {
+								animGroup = g;
+								break;
+							}
+						}
+					}
+
+					if (animGroup && std::find(activeAnimGroups.begin(), activeAnimGroups.end(), animGroup) == activeAnimGroups.end()) {
+						activeAnimGroups.emplace_back(animGroup);
 					}
 				}
 
@@ -496,17 +488,17 @@ namespace TES3 {
 				}
 
 				// Set action timing. The conditional is a safety check to avoid array overrun.
-				if (actionIndex < animGroup->actionCount) {
+				if (actionIndex >= 0 && unsigned(actionIndex) < animGroup->actionCount) {
 					animGroup->actionTimings[actionIndex] = time;
 					animGroup->actionFrames[actionIndex] = timeToFrameNumber(time);
 
 					// Propagate Start/End timing to missing Loop Start/Loop End timing.
 					if (actionClass == AnimGroupActionClass::Looping) {
-						if (actionIndex == 0 && animGroup->actionFrames[ActionIndex::Looping_LoopStart] == 0) {
+						if (actionIndex == ActionIndex::Looping_Start && animGroup->actionFrames[ActionIndex::Looping_LoopStart] == 0) {
 							animGroup->actionTimings[ActionIndex::Looping_LoopStart] = animGroup->actionTimings[actionIndex];
 							animGroup->actionFrames[ActionIndex::Looping_LoopStart] = animGroup->actionFrames[actionIndex];
 						}
-						else if (actionIndex == 1 && animGroup->actionFrames[ActionIndex::Looping_LoopEnd] == 0) {
+						else if (actionIndex == ActionIndex::Looping_End && animGroup->actionFrames[ActionIndex::Looping_LoopEnd] == 0) {
 							animGroup->actionTimings[ActionIndex::Looping_LoopEnd] = animGroup->actionTimings[actionIndex];
 							animGroup->actionFrames[ActionIndex::Looping_LoopEnd] = animGroup->actionFrames[actionIndex];
 						}
@@ -585,9 +577,9 @@ namespace TES3 {
 				TES3_soundGenGenericNames, TES3_soundGenGenericNamesEnd,
 				[&](const char* x) { return se::string::iequal(soundId, x); }
 			);
-			if (iterSoundGenName != TES3_soundGenGenericNamesEnd) {
+			if (iterSoundGenName != TES3_soundGenGenericNamesEnd && !activeAnimGroups.empty()) {
 				int index = iterSoundGenName - TES3_soundGenGenericNames;
-				matchedSound = records->getSoundGeneratorSound(matchedCreature, index);
+				matchedSound = records->getSoundGeneratorSound(getMatchedCreature(), index);
 			}
 		}
 		else { // noteKey is "Sound"
@@ -660,19 +652,44 @@ namespace TES3 {
 
 		if (loopEndTime > loopStartTime) {
 			// Invoke controller on temp node instead of activating the sequence.
-			NI::Node root;
-			NI::ObjectNET* target = &root;
+			auto root = NI::Node::create();
+			NI::ObjectNET* target = root;
+
+			// Reset controller time state per sample so deltas over 1 s are not discarded,
+			// and clamp so sampling the last key does not wrap around.
+			const auto savedFlags = rootController->flags;
+			const auto savedPhase = rootController->phase;
+			const auto savedStartTime = rootController->startTime;
+			const auto savedLastTime = rootController->lastTime;
+			const auto savedLastScaledTime = rootController->lastScaledTime;
+			const auto savedUpdateRequired = rootController->updateRequired;
 
 			std::swap(rootController->target, target);
 			rootController->setActive(true);
-			rootController->update(loopStartTime);
-			NI::Point3 startPoint = root.localTranslate;
-			rootController->update(loopEndTime);
-			NI::Point3 movement = root.localTranslate - startPoint;
-			rootController->setActive(false);
+			rootController->setCycleType(NI::TimeControllerFlags::Clamp);
+			rootController->phase = 0;
+
+			auto sampleRootAtTime = [rootController, &root](float time) {
+				rootController->startTime = time;
+				rootController->lastTime = time;
+				rootController->lastScaledTime = time;
+				rootController->updateRequired = true;
+				rootController->update(time);
+				return root->localTranslate;
+			};
+
+			NI::Point3 startPoint = sampleRootAtTime(loopStartTime);
+			NI::Point3 movement = sampleRootAtTime(loopEndTime) - startPoint;
+
+			std::swap(rootController->target, target);
+			rootController->flags = savedFlags;
+			rootController->phase = savedPhase;
+			rootController->startTime = savedStartTime;
+			rootController->lastTime = savedLastTime;
+			rootController->lastScaledTime = savedLastScaledTime;
+			rootController->updateRequired = savedUpdateRequired;
 
 			// Note that movement is measured in the XY plane.
-			std::swap(rootController->target, target);
 			movement.z = 0;
 			return movement.length() / (loopEndTime - loopStartTime);
 		}
@@ -753,19 +770,19 @@ namespace TES3 {
 		mwse::log::getLog() << "[AnimParser] Testing end anim=" << meshPath << std::endl;
 	}
 
-	void TextKeyParser::preCacheMappings() {
-		if (mapAnimationNames.empty()) {
-			// Build animation name to id map.
+	const std::unordered_map<std::string, AnimGroupID>& TextKeyParser::getAnimationNameMap() {
+		static const auto animationNames = [] {
+			std::unordered_map<string, AnimGroupID> names;
 			for (auto i = int(AnimGroupID::First); i <= int(AnimGroupID::Last); ++i) {
-				string lowercaseName{ TES3_animGroupNames[i] };
-				std::transform(lowercaseName.begin(), lowercaseName.end(), lowercaseName.begin(), [](unsigned char c) { return std::tolower(c); });
-				mapAnimationNames.emplace(lowercaseName, AnimGroupID(i));
+				names.emplace(se::string::to_lower_copy(TES3_animGroupNames[i]), AnimGroupID(i));
 			}
-		}
+			return names;
+		}();
+		return animationNames;
 	}
 
 	std::string KeyframeDefinition::toCanonicalName(std::string_view name) {
-		return textAsLowercase(name);
+		return se::string::to_lower_copy(name);
 	}
 
 	int __cdecl KeyframeDefinition::parseSeqTextKeysToAnimGroups(NI::Sequence* sequence, const char* meshPath, KeyframeDefinition* kfData) {

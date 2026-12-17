@@ -206,6 +206,16 @@ namespace TES3 {
 			std::string toString() const;
 		};
 
+		struct ActionIndex {
+			enum {
+				Looping_Start = 0,
+				Looping_End = 1,
+				CreatureAttack_End = 2,
+				Looping_LoopStart = 2,
+				Looping_LoopEnd = 3,
+			};
+		};
+
 		AnimGroupID groupId; // 0x10
 		short patchedRootTravelSpeed; // 0x12
 		unsigned int actionCount; // 0x14
