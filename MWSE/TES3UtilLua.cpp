@@ -4821,6 +4821,44 @@ namespace mwse::lua {
 		return animData->removeCustomAnim(animFile);
 	}
 
+	void checkNamedAnimationGroup(TES3::AnimationData* animData, const sol::optional<const char*>& name, const char* paramName) {
+		if (name && !animData->hasNamedGroup(name.value())) {
+			std::string message = "Invalid '";
+			message += paramName;
+			message += "' parameter provided: no loaded animation has a group named '";
+			message += name.value();
+			message += "'.";
+			throw std::invalid_argument(message);
+		}
+	}
+
+	struct PlayAnimationGroupParam {
+		int id = -1;
+		sol::optional<const char*> name;
+
+		bool isSet() const {
+			return id != -1 || name;
+		}
+
+		bool isNonIdle() const {
+			return name || id > int(TES3::AnimGroupID::Idle);
+		}
+
+		static PlayAnimationGroupParam get(sol::table& params, const char* key, TES3::AnimationData* animData, const PlayAnimationGroupParam& fallback) {
+			PlayAnimationGroupParam param{ getOptionalParam<int>(params, key, -1), getOptionalParam<const char*>(params, key) };
+			checkNamedAnimationGroup(animData, param.name, key);
+			if (!param.isSet()) {
+				return fallback;
+			}
+
+			constexpr int lastGroupId = int(TES3::AnimGroupID::Last);
+			if (!param.name && (param.id < 0 || param.id > lastGroupId)) {
+				throw std::invalid_argument(fmt::format("Invalid '{}' parameter provided: must be between 0 and {}, or a name.", key, lastGroupId));
+			}
+			return param;
+		}
+	};
+
 	void playAnimation(sol::table params) {
 		TES3::Reference* reference = getOptionalParamExecutionReference(params);
 		if (reference == nullptr) {
@@ -4854,51 +4892,16 @@ namespace mwse::lua {
 		}
 
 		// Handle numerical and named animation params.
-		// A special numerical group id is used within this function for named animation to simplify the logic.
-		const int namedAnimId = 0xAAAA;
-
-		int group = getOptionalParam<int>(params, "group", -1);
-		auto groupName = getOptionalParam<const char*>(params, "group");
-		if (group == -1) {
-			group = groupName ? namedAnimId : -1;
-		}
-		else if (group < 0 || group > 149) {
-			throw std::invalid_argument("Invalid 'group' parameter provided: must be between 0 and 149, or a name.");
-		}
-
-		int lowerGroup = getOptionalParam<int>(params, "lower", -1);
-		auto lowerGroupName = getOptionalParam<const char*>(params, "lower");
-		if (lowerGroup == -1) {
-			lowerGroup = lowerGroupName ? namedAnimId : group;
-			lowerGroupName = lowerGroupName ? lowerGroupName : groupName;
-		}
-		else if (lowerGroup < 0 || lowerGroup > 149) {
-			throw std::invalid_argument("Invalid 'lower' parameter provided: must be between 0 and 149, or a name.");
-		}
-
-		int upperGroup = getOptionalParam<int>(params, "upper", -1);
-		auto upperGroupName = getOptionalParam<const char*>(params, "upper");
-		if (upperGroup == -1) {
-			upperGroup = upperGroupName ? namedAnimId : lowerGroup;
-			upperGroupName = upperGroupName ? upperGroupName : lowerGroupName;
-		}
-		else if (upperGroup < 0 || upperGroup > 149) {
-			throw std::invalid_argument("Invalid 'upper' parameter provided: must be between 0 and 149, or a name.");
-		}
-
-		int leftArmGroup = getOptionalParam<int>(params, "shield", -1);
-		auto leftArmGroupName = getOptionalParam<const char*>(params, "shield");
-		if (leftArmGroup == -1) {
-			leftArmGroup = leftArmGroupName ? namedAnimId : upperGroup;
-			leftArmGroupName = leftArmGroupName ? leftArmGroupName : upperGroupName;
-		}
-		else if (leftArmGroup < 0 || leftArmGroup > 149) {
-			throw std::invalid_argument("Invalid 'shield' parameter provided: must be between 0 and 149, or a name.");
-		}
+		auto group = PlayAnimationGroupParam::get(params, "group", animData, {});
+		std::array<PlayAnimationGroupParam, 3> sections;
+		sections[0] = PlayAnimationGroupParam::get(params, "lower", animData, group);
+		sections[1] = PlayAnimationGroupParam::get(params, "upper", animData, sections[0]);
+		sections[2] = PlayAnimationGroupParam::get(params, "shield", animData, sections[1]);
 
 		// Play anim group 0 (returns control to AI) if no groups are specified.
-		if (lowerGroup == -1 && upperGroup == -1 && leftArmGroup == -1) {
-			group = lowerGroup = upperGroup = leftArmGroup = int(TES3::AnimGroupID::Idle);
+		if (std::ranges::none_of(sections, &PlayAnimationGroupParam::isSet)) {
+			group.id = int(TES3::AnimGroupID::Idle);
+			sections.fill(group);
 		}
 
 		// Default to immediate start and infinite looping.
@@ -4906,46 +4909,32 @@ namespace mwse::lua {
 		int loopCount = getOptionalParam<int>(params, "loopCount", -1);
 
 		// Start animations.
-		if (lowerGroupName) {
-			animData->playNamedAnimationGroup(lowerGroupName.value(), 0, startFlag, loopCount);
-		}
-		else if (lowerGroup != -1) {
-			animData->playAnimationGroupForSection(TES3::AnimGroupID(lowerGroup), 0, startFlag, loopCount);
-		}
-		if (upperGroupName) {
-			animData->playNamedAnimationGroup(upperGroupName.value(), 1, startFlag, loopCount);
-		}
-		else if (upperGroup != -1) {
-			animData->playAnimationGroupForSection(TES3::AnimGroupID(upperGroup), 1, startFlag, loopCount);
-		}
-		if (leftArmGroupName) {
-			animData->playNamedAnimationGroup(leftArmGroupName.value(), 2, startFlag, loopCount);
-		}
-		else if (leftArmGroup != -1) {
-			animData->playAnimationGroupForSection(TES3::AnimGroupID(leftArmGroup), 2, startFlag, loopCount);
+		for (int section = 0; section < int(sections.size()); ++section) {
+			const auto& param = sections[section];
+			if (param.name) {
+				animData->playNamedAnimationGroup(param.name.value(), section, startFlag, loopCount);
+			}
+			else if (param.id != -1) {
+				animData->playAnimationGroupForSection(TES3::AnimGroupID(param.id), section, startFlag, loopCount);
+			}
 		}
 
 		auto mact = reference->getAttachedMobileActor();
 		if (mact) {
 			// If no overall group is specified, do not idle AI and only override specified body sections.
-			if (group == -1) {
+			if (!group.isSet()) {
 				if (mact->animationController.asActor) {
 					unsigned char targetSection = 0xFF;
-					if (lowerGroup != -1) {
-						targetSection = 0;
-					}
-					else if (upperGroup != -1) {
-						targetSection = 1;
-					}
-					else if (leftArmGroup != -1) {
-						targetSection = 2;
+					auto firstSet = std::ranges::find_if(sections, &PlayAnimationGroupParam::isSet);
+					if (firstSet != sections.end()) {
+						targetSection = static_cast<unsigned char>(firstSet - sections.begin());
 					}
 					mact->animationController.asActor->patchedOverrideState = targetSection;
 				}
 			}
 			else {
 				// Idle anim flag pauses all AI animation control.
-				bool idleAnim = getOptionalParam<bool>(params, "idleAnim", lowerGroup > 0 || upperGroup > 0 || leftArmGroup > 0);
+				bool idleAnim = getOptionalParam<bool>(params, "idleAnim", std::ranges::any_of(sections, &PlayAnimationGroupParam::isNonIdle));
 				mact->setMobileActorFlag(TES3::MobileActorFlag::IdleAnim, idleAnim);
 				if (mact->animationController.asActor) {
 					mact->animationController.asActor->patchedOverrideState = 0xFF;
