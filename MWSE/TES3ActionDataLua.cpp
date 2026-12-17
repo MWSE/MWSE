@@ -60,6 +60,7 @@ namespace mwse::lua {
 		usertypeDefinition["walkDestination"] = &TES3::ActionData::walkDestination;
 
 		// Deprecated properties.
+		usertypeDefinition["animGroupStunEffect"] = &TES3::ActionData::animGroupNextStun;
 		usertypeDefinition["attackDirection"] = &TES3::ActionData::physicalAttackType;
 		usertypeDefinition["currentAnimationGroup"] = &TES3::ActionData::animGroupCurrentAction;
 	}

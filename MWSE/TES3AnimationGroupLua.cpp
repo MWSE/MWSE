@@ -69,9 +69,10 @@ namespace mwse::lua {
 			usertypeDefinition["animationGroups"] = sol::readonly_property(&TES3::KeyframeDefinition::animationGroups);
 			usertypeDefinition["filename"] = sol::readonly_property(&TES3::KeyframeDefinition::filename);
 			usertypeDefinition["groupCount"] = sol::readonly_property(&TES3::KeyframeDefinition::groupCount);
-			usertypeDefinition["namedGroups"] = sol::readonly_property(&TES3::KeyframeDefinition::namedGroups);
+			// Return a plain table because sol2 3.5.0 iterates bound maps as empty.
+			usertypeDefinition["namedGroups"] = sol::readonly_property([](const TES3::KeyframeDefinition& kf) { return sol::as_table(kf.namedGroups); });
 			usertypeDefinition["refCount"] = sol::readonly_property(&TES3::KeyframeDefinition::refCount);
-			usertypeDefinition["sequences"] = sol::readonly_property([](TES3::KeyframeDefinition& kf) { return std::ref(kf.sequences); });
+			usertypeDefinition["sequences"] = sol::readonly_property([](const TES3::KeyframeDefinition& kf) { return std::to_array(kf.sequences); });
 		}
 	}
 }

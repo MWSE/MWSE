@@ -108,7 +108,6 @@ namespace TES3 {
 		std::reference_wrapper<decltype(loopCounts)> getLoopCounts();
 		TimingView getTimings();
 		std::reference_wrapper<decltype(animationGroups)> getAnimationGroups();
-		std::reference_wrapper<decltype(keyframeSources)> getKeyframeSources();
 		std::reference_wrapper<decltype(currentAnimGroupSources)> getCurrentAnimGroupSources();
 		std::reference_wrapper<decltype(animGroupSourceIndices)> getAnimGroupSourceIndices();
 		std::reference_wrapper<decltype(approxRootTravelSpeeds)> getApproxRootTravelSpeeds();
@@ -191,8 +190,8 @@ namespace TES3 {
 		bool removeAllCustomAnims();
 		void resetCustomAnims();
 
-		std::reference_wrapper<decltype(customSources)> getKeyframeSources();
-		std::reference_wrapper<decltype(customAnimDefinitions)> getAnimationDefinitions();
+		sol::table getKeyframeSources_lua(sol::this_state ts) const;
+		std::vector<KeyframeDefinition*> getAnimationDefinitions() const;
 
 		static void patch();
 	};

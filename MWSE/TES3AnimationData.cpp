@@ -255,10 +255,6 @@ namespace TES3 {
 		return std::ref(animationGroups);
 	}
 
-	std::reference_wrapper<decltype(AnimationDataVanilla::keyframeSources)> AnimationDataVanilla::getKeyframeSources() {
-		return std::ref(keyframeSources);
-	}
-
 	std::reference_wrapper<decltype(AnimationDataVanilla::currentAnimGroupSources)> AnimationDataVanilla::getCurrentAnimGroupSources() {
 		return std::ref(currentAnimGroupSources);
 	}
@@ -1006,12 +1002,18 @@ namespace TES3 {
 		reactivateSources();
 	}
 
-	std::reference_wrapper<decltype(AnimationData::customSources)> AnimationData::getKeyframeSources() {
-		return std::ref(customSources);
+	// Return copies so Lua never holds pointers into customSources storage.
+	sol::table AnimationData::getKeyframeSources_lua(sol::this_state ts) const {
+		sol::state_view state = ts;
+		sol::table result = state.create_table(static_cast<int>(customSources.size()), 0);
+		for (size_t i = 0; i < customSources.size(); ++i) {
+			result[i + 1] = customSources[i];
+		}
+		return result;
 	}
 
-	std::reference_wrapper<decltype(AnimationData::customAnimDefinitions)> AnimationData::getAnimationDefinitions() {
-		return std::ref(customAnimDefinitions);
+	std::vector<KeyframeDefinition*> AnimationData::getAnimationDefinitions() const {
+		return customAnimDefinitions;
 	}
 
 	//
