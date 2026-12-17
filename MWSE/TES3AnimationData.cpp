@@ -882,22 +882,6 @@ namespace TES3 {
 		}
 	}
 
-	__declspec(naked) NI::Sequence* calcRootMovement_getLowerSequence() {
-		__asm {
-			mov ecx, [esi + CUSTOM_SOURCES_OFFSET]	// ecx = esi->customSources.begin
-			lea eax, [eax + eax*2]
-			mov ecx, [ecx + eax*4]	// ecx = (ecx + eax * sizeof(SequenceGroup))->lower
-			ret
-		}
-	}
-
-	__declspec(naked) void patchCalcRootMovement() {
-		__asm {
-			test ecx, ecx
-		}
-	}
-	const size_t patchCalcRootMovement_size = 0x2;
-
 	__declspec(naked) NI::Sequence* setSequencePlayback_getSequence() {
 		__asm {
 			mov ecx, [esi + CUSTOM_SOURCES_OFFSET]	// ecx = esi->customSources.begin
@@ -1047,6 +1031,15 @@ namespace TES3 {
 	// Patch: Allow changing cast animation speed. Custom speed is read and applied on initial cast.
 	//
 
+	static_assert(int(AnimGroupID::SwimWalkForward) == 0x2B);
+	static_assert(int(AnimGroupID::Jump2w) == 0x7F);
+	static_assert(int(AnimGroupID::SpellCast) == 0x80);
+	static_assert(int(AnimGroupID::Attack1) == 0x83);
+	static_assert(int(AnimGroupID::WeaponTwoWide) == 0x8F);
+	static_assert(offsetof(AnimationDataVanilla, deltaTime) == 0x64);
+	static_assert(offsetof(AnimationDataVanilla, movementSpeed) == 0x4D8);
+	static_assert(offsetof(AnimationDataVanilla, weaponSpeed) == 0x4DC);
+
 #pragma warning(push)
 #pragma warning(disable: 4102)
 	__declspec(naked) bool patchApplyAnimationSpeed() {
@@ -1086,7 +1079,11 @@ namespace TES3 {
 	}
 
 	float __fastcall updateWorldDataBeforeScale(TES3::Reference* reference) {
-		reference->sceneNode->update();
+		// Match vanilla calcRootMovement pre-scale update condition.
+		const auto animData = reference->getAttachedAnimationData();
+		if (animData && animData->movementRootNode && animData->manager) {
+			reference->sceneNode->update();
+		}
 		return reference->getScale();
 	}
 
@@ -1120,6 +1117,7 @@ namespace TES3 {
 		genCallEnforced(0x4E893D, 0x46B830, *reinterpret_cast<DWORD*>(&AnimationDataExtended_dtor));
 
 		// Override KeyframeDefinition creation with MWSE extended struct.
+		static_assert(sizeof(KeyframeDefinition) < 0x80, "KeyframeDefinition is too big for the engine's one-byte allocation size.");
 		auto KeyframeDefinitionExtended_ctor = &KeyframeDefinition::ctor;
 		writeByteUnprotected(0x4EE24F + 1, sizeof(KeyframeDefinition));
 		genCallEnforced(0x4EE26D, 0x4EDBF0, *reinterpret_cast<DWORD*>(&KeyframeDefinitionExtended_ctor));
@@ -1200,13 +1198,6 @@ namespace TES3 {
 		genCallUnprotected(0x46E68A, reinterpret_cast<DWORD>(update_getUpperSequence), 0xA);
 		genCallUnprotected(0x46E6B2, reinterpret_cast<DWORD>(update_getLeftArmSequence), 0xA);
 
-		genCallUnprotected(0x46FDCB, reinterpret_cast<DWORD>(calcRootMovement_getLowerSequence), 0xA);
-		writePatchCodeUnprotected(0x46FDD3, reinterpret_cast<BYTE*>(patchCalcRootMovement), patchCalcRootMovement_size);
-		genCallUnprotected(0x46FEAE, reinterpret_cast<DWORD>(calcRootMovement_getLowerSequence), 0x9);
-		genCallUnprotected(0x4700C0, reinterpret_cast<DWORD>(calcRootMovement_getLowerSequence), 0x9);
-		genNOPUnprotected(0x470105, 0x3);
-		genCallUnprotected(0x47010B, reinterpret_cast<DWORD>(calcRootMovement_getLowerSequence), 0x6);
-
 		genCallUnprotected(0x470E22, reinterpret_cast<DWORD>(setSequencePlayback_getSequence), 0xB);
 		genCallUnprotected(0x470E61, reinterpret_cast<DWORD>(setSequencePlayback_getSequence), 0xB);
 		writePatchCodeUnprotected(0x470E7C, reinterpret_cast<BYTE*>(patchSetSequencePlayback_getSequence), patchSetSequencePlayback_getSequence_size);
@@ -1222,7 +1213,7 @@ namespace TES3 {
 		writePatchCodeUnprotected(0x471A9F, reinterpret_cast<BYTE*>(patchSetAnimationStateDirect), patchSetAnimationStateDirect_size);
 		genCallUnprotected(0x471AA2, reinterpret_cast<DWORD>(setAnimationStateDirect_getSequence), 0x8);
 
-		// This ensures that the first update of world data of NiBSParticleNode happens pre-scale, same as vanilla.
+		// Pre-scale world data update previously performed inside calcRootMovement.
 		genCallUnprotected(0x4E8331, reinterpret_cast<DWORD>(&updateWorldDataBeforeScale), 0x6);
 
 		// Patch sequence cloning to avoid out of bounds read + SequenceManager requires unique sequence names.

@@ -4295,6 +4295,9 @@ namespace mwse::lua {
 		return TES3_CombatSession_faceActorWithConditions(session, mact);
 	}
 
+	static_assert(offsetof(TES3::MobileActor, actorFlags) == 0x10);
+	static_assert(TES3::MobileActorFlag::IdleAnim == 0x10000000);
+
 	__declspec(naked) void patchAIMovementFacing() {
 		__asm {
 			test dword ptr [esi + 0x10], 0x10000000		// mact.actorFlags & TES3::MobileActorFlag::IdleAnim
@@ -6483,6 +6486,8 @@ namespace mwse::lua {
 		genCallEnforced(0x4DC9AF, 0x470AE0, *reinterpret_cast<DWORD*>(&AnimationData_playAnimationGroupForSection));
 		genCallEnforced(0x4DC9BD, 0x470AE0, *reinterpret_cast<DWORD*>(&AnimationData_playAnimationGroupForSection));
 		genCallEnforced(0x4DC9CB, 0x470AE0, *reinterpret_cast<DWORD*>(&AnimationData_playAnimationGroupForSection));
+		genCallEnforced(0x5071B5, 0x470AE0, *reinterpret_cast<DWORD*>(&AnimationData_playAnimationGroupForSection)); // Non-MCP
+		genCallEnforced(0x507213, 0x470AE0, *reinterpret_cast<DWORD*>(&AnimationData_playAnimationGroupForSection)); // Non-MCP
 		genCallEnforced(0x524BC8, 0x470AE0, *reinterpret_cast<DWORD*>(&AnimationData_playAnimationGroupForSection));
 		genCallEnforced(0x524BD6, 0x470AE0, *reinterpret_cast<DWORD*>(&AnimationData_playAnimationGroupForSection));
 		genCallEnforced(0x524BE4, 0x470AE0, *reinterpret_cast<DWORD*>(&AnimationData_playAnimationGroupForSection));
@@ -6490,9 +6495,9 @@ namespace mwse::lua {
 		genCallEnforced(0x540B09, 0x470AE0, *reinterpret_cast<DWORD*>(&AnimationData_playAnimationGroupForSection));
 		genCallEnforced(0x540B1E, 0x470AE0, *reinterpret_cast<DWORD*>(&AnimationData_playAnimationGroupForSection));
 		genCallEnforced(0x540EF9, 0x470AE0, *reinterpret_cast<DWORD*>(&AnimationData_playAnimationGroupForSection));
-		genCallEnforced(0x745B89, 0x470AE0, *reinterpret_cast<DWORD*>(&AnimationData_playAnimationGroupForSection));
-		genCallEnforced(0x745B9E, 0x470AE0, *reinterpret_cast<DWORD*>(&AnimationData_playAnimationGroupForSection));
-		genCallEnforced(0x745BB3, 0x470AE0, *reinterpret_cast<DWORD*>(&AnimationData_playAnimationGroupForSection));
+		genCallEnforced(0x745B89, 0x470AE0, *reinterpret_cast<DWORD*>(&AnimationData_playAnimationGroupForSection)); // MCP-132 added function
+		genCallEnforced(0x745B9E, 0x470AE0, *reinterpret_cast<DWORD*>(&AnimationData_playAnimationGroupForSection)); // MCP-132 added function
+		genCallEnforced(0x745BB3, 0x470AE0, *reinterpret_cast<DWORD*>(&AnimationData_playAnimationGroupForSection)); // MCP-132 added function
 
 		// Modify actor animation controller to allow blocking animation changes.
 		auto ActorAnimController_selectMovementAnimAndUpdate = &TES3::ActorAnimationController::selectMovementAnimAndUpdate;
@@ -6532,9 +6537,6 @@ namespace mwse::lua {
 
 		// Extended animation system patches.
 		TES3::AnimationData::patch();
-
-		// Patch: Allow hand-to-hand animation speed to be changed.
-		writeByteUnprotected(0x46CAD7, 0x89);
 
 		// Event: Power Recharged
 		overrideVirtualTableEnforced(0x74AC54, offsetof(PowersHashMap::VirtualTable, deleteKeyValuePair), 0x4F1C50, reinterpret_cast<DWORD>(OnDeletePowerHashMapKVP));

@@ -38,7 +38,7 @@ namespace TES3 {
 		int loopCounts[3]; // 0x48
 		unsigned int flags; // 0x54
 		float timings[3]; // 0x58
-		float deltaTime; // 0x5C
+		float deltaTime; // 0x64
 		AnimationGroup* animationGroups[150]; // 0x68
 		NI::KeyframeManager* manager; // 0x2C0
 		SequenceGroup keyframeSources[3]; // 0x2C4
