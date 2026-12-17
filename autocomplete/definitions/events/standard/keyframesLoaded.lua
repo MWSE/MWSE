@@ -9,7 +9,7 @@ return {
 		},
 		["keyframe"] = {
 			type = "tes3keyframeDefinition",
-			description = "The loaded keyframe definition.",
+			description = "The loaded keyframe definition. It is valid only during this event. Do not keep the definition or its sequences for later use.",
 		},
 		["sequenceName"] = {
 			type = "string",

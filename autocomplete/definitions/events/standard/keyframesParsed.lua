@@ -1,6 +1,8 @@
 return {
 	type = "event",
-	description = "This event is triggered when keyframes have been parsed, but before they have been loaded into animation groups. It can be used to add, remove, or convert file keyframe data.",
+	description = [[This event fires after MWSE parses the text keys and before it builds the animation groups. Handlers can add, remove, or edit text keys.
+
+Do not load or remove animations in this handler. The loader has not yet cached the keyframe definition, and the handler can run on the cell loader thread.]],
 	related = { "meshLoad", "keyframesLoad", "keyframesLoaded" },
 	eventData = {
 		["path"] = {

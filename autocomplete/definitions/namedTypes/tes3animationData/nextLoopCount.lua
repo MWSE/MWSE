@@ -1,5 +1,5 @@
 return {
 	type = "value",
-	description = [[The loop count of the next animation queued to play after the current animation has finished. This is applied to all body sections that don't have higher priority animations.]],
+	description = [[The loop count for the animation group queued in `nextAnimGroup`, applied to the lower body when the queued group starts.]],
 	valuetype = "number",
 }
