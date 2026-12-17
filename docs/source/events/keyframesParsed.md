@@ -6,7 +6,9 @@
 	More information: https://github.com/MWSE/MWSE/tree/master/docs
 -->
 
-This event is triggered when keyframes have been parsed, but before they have been loaded into animation groups. It can be used to add, remove, or convert file keyframe data.
+This event fires after MWSE parses the text keys and before it builds the animation groups. Handlers can add, remove, or edit text keys.
+
+Do not load or remove animations in this handler. The loader has not yet cached the keyframe definition, and the handler can run on the cell loader thread.
 
 ```lua
 --- @param e keyframesParsedEventData

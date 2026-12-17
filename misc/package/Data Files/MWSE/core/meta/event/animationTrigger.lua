@@ -8,4 +8,4 @@
 --- @field claim boolean If set to `true`, any lower-priority event callbacks will be skipped. Returning `false` will set this to `true`.
 --- @field name string *Read-only*. The name of the animation triggered.
 --- @field param string|nil *Read-only*. The parameter string associated with the animation.
---- @field reference tes3reference *Read-only*. The reference that the animation has been triggered on.
+--- @field reference tes3reference|nil *Read-only*. The reference that the animation has been triggered on. This is `nil` when the engine updates an animation without a reference. The engine does that to pose the character image in the menus, and when the player equips a weapon.

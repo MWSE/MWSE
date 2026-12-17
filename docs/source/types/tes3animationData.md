@@ -8,7 +8,7 @@
 
 A game object which contains information on actor's animations.
 
-Animations are divided into three layers. The layer 0 is the base layer containing all the base animations for every humanoid in the game, including the player (when in third person). These animations come from `base_anim.nif`. Layer 1 is for female animations. Any animations present in `base_anim_female.nif` override their male counterparts for humanoid races. For beast races, layer 1 animations come from `base_anim_kna.nif`. Layer 2 are the custom animations assigned to the actor.
+Animations are divided into animation sources. Source 0 is the base source containing all the base animations for every humanoid in the game, including the player (when in third person). These animations come from `base_anim.nif`. Source 1 is for female animations. Any animations present in `base_anim_female.nif` override their male counterparts for humanoid races. For beast races, source 1 animations come from `base_animKnA.nif`. Source 2 holds the custom animations assigned to the actor. Each file loaded with [`tes3.loadAnimation`](https://mwse.github.io/MWSE/apis/tes3/#tes3loadanimation), or with the `mesh` parameter of [`tes3.playAnimation`](https://mwse.github.io/MWSE/apis/tes3/#tes3playanimation), adds a further source.
 
 ## Properties
 
@@ -26,7 +26,7 @@ Easy access to the actor's scene node.
 ### `animationDefinitions`
 <div class="search_terms" style="display: none">animationdefinitions</div>
 
-*Read-only*. An array of custom keyframe definitions.
+*Read-only*. A copy of the list of keyframe definitions. Add one to the source index to look up a definition. Empty slots are `nil`. The copy does not keep the definitions alive. If the actor's model or any animation source changes, read this property again.
 
 **Returns**:
 
@@ -198,7 +198,9 @@ The time in seconds since the last update.
 ### `hasOverrideAnimations`
 <div class="search_terms" style="display: none">hasoverrideanimations, overrideanimations</div>
 
-*Read-only*. True if the actor has some custom animations in the override layer. For example, drumming or sitting. These are assigned in the Construction Set or using [tes3.loadAnimation](https://mwse.github.io/MWSE/apis/tes3/#tes3loadanimation).
+*Read-only*. True if the actor has some custom animations in the override layer. For example, drumming or sitting. These are assigned in the Construction Set.
+
+This does not report animations loaded with [tes3.loadAnimation](https://mwse.github.io/MWSE/apis/tes3/#tes3loadanimation), which become their own animation sources layered above the override layer rather than replacing it.
 
 **Returns**:
 
@@ -297,7 +299,7 @@ The timing offset of the head morph controller. Used to select either blinking o
 ### `keyframeSources`
 <div class="search_terms" style="display: none">keyframesources</div>
 
-*Read-only*. The sequence groups of each animation source applied to this actor. The first three entries are the vanilla animation sources, and any additional entries are custom animation sources. Each sequence group holds the sequences for the lower, upper, and left arm body sections.
+*Read-only*. The sequence groups of each animation source applied to this actor. The first three entries are the vanilla animation sources, and any additional entries are custom animation sources. Each sequence group holds the sequences for the lower, upper, and left arm body sections. Accessing this property creates a new list of copies; the returned sequence groups are not updated when animation sources are added or changed.
 
 **Returns**:
 
@@ -395,7 +397,7 @@ The animation group queued to play on the lower body when the current animation 
 ### `nextLoopCount`
 <div class="search_terms" style="display: none">nextloopcount</div>
 
-The loop count of the next animation queued to play after the current animation has finished. This is applied to all body sections that don't have higher priority animations.
+The loop count for the animation group queued in `nextAnimGroup`, applied to the lower body when the queued group starts.
 
 **Returns**:
 
@@ -483,11 +485,11 @@ The time in seconds until the next blink. It is fixed at 0 while the blink anima
 ### `timings`
 <div class="search_terms" style="display: none">timings</div>
 
-The time in seconds indicating the current position within the animation for each individual body section, indexed by values in the [`tes3.animationBodySection`](https://mwse.github.io/MWSE/references/animation-body-sections/) table.
+The time in seconds indicating the current position within the animation for each individual body section. As this is a Lua array access, you will need to add one to the [`tes3.animationBodySection`](https://mwse.github.io/MWSE/references/animation-body-sections/) enum index.
 
 **Returns**:
 
-* `result` (table&lt;[tes3.animationBodySection](../references/animation-body-sections.md), number&gt;)
+* `result` (number[])
 
 ***
 

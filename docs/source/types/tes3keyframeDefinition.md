@@ -46,7 +46,7 @@ An animation keyframe definition.
 ### `namedGroups`
 <div class="search_terms" style="display: none">namedgroups</div>
 
-*Read-only*. A dictionary mapping a named animation group to the associated group data.
+*Read-only*. A copy of the dictionary that maps animation names to their groups.
 
 **Returns**:
 
@@ -68,7 +68,7 @@ An animation keyframe definition.
 ### `sequences`
 <div class="search_terms" style="display: none">sequences</div>
 
-*Read-only*. The three sequences for the definition.
+*Read-only*. A copy of the sequence list in lower body, upper body, and left arm order. Missing sequences are `nil`.
 
 **Returns**:
 

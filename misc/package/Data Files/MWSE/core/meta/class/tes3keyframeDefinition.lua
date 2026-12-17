@@ -8,6 +8,6 @@
 --- @field animationGroups tes3animationGroup *Read-only*. The first animation group associated with the keyframe definition.
 --- @field filename string|nil *Read-only*. The filename associated with the keyframe definition.
 --- @field groupCount number *Read-only*. The number of animation groups defined.
---- @field namedGroups table<string, tes3animationGroup> *Read-only*. A dictionary mapping a named animation group to the associated group data.
+--- @field namedGroups table<string, tes3animationGroup> *Read-only*. A copy of the dictionary that maps animation names to their groups.
 --- @field refCount number *Read-only*. 
---- @field sequences niSequence[] *Read-only*. The three sequences for the definition.
+--- @field sequences niSequence[] *Read-only*. A copy of the sequence list in lower body, upper body, and left arm order. Missing sequences are `nil`.

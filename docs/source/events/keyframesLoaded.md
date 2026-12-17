@@ -23,7 +23,7 @@ event.register(tes3.event.keyframesLoaded, keyframesLoadedCallback)
 
 ## Event Data
 
-* `keyframe` ([tes3keyframeDefinition](../types/tes3keyframeDefinition.md)): The loaded keyframe definition.
+* `keyframe` ([tes3keyframeDefinition](../types/tes3keyframeDefinition.md)): The loaded keyframe definition. It is valid only during this event. Do not keep the definition or its sequences for later use.
 * `path` (string): The path to the keyframes file, relative to Data Files\Meshes.
 * `sequenceName` (string): The name of the associated NiSequence object.
 * `textKeys` ([niTextKeyExtraData](../types/niTextKeyExtraData.md)): Convience access to the sequence text keys, or `nil` if it has none.

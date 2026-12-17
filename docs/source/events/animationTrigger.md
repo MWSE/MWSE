@@ -25,5 +25,5 @@ event.register(tes3.event.animationTrigger, animationTriggerCallback)
 
 * `name` (string): *Read-only*. The name of the animation triggered.
 * `param` (string, nil): *Read-only*. The parameter string associated with the animation.
-* `reference` ([tes3reference](../types/tes3reference.md)): *Read-only*. The reference that the animation has been triggered on.
+* `reference` ([tes3reference](../types/tes3reference.md), nil): *Read-only*. The reference that the animation has been triggered on. This is `nil` when the engine updates an animation without a reference. The engine does that to pose the character image in the menus, and when the player equips a weapon.
 

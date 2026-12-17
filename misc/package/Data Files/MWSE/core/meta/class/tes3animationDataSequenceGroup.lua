@@ -5,6 +5,6 @@
 
 --- A game object which contains niSequence objects for each animation body section.
 --- @class tes3animationDataSequenceGroup
---- @field leftArm niSequence The niSequence object for the actor's left arm.
---- @field lower niSequence The niSequence object for the actor's legs.
---- @field upper niSequence The niSequence object for the actor's upper body.
+--- @field leftArm niSequence *Read-only*. The niSequence object for the actor's left arm.
+--- @field lower niSequence *Read-only*. The niSequence object for the actor's legs.
+--- @field upper niSequence *Read-only*. The niSequence object for the actor's upper body.
