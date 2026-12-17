@@ -4992,15 +4992,15 @@ namespace mwse::lua {
 		if (timing.valid() && timing != sol::nil) {
 			if (timing.is<float>()) {
 				const float fTiming = timing.as<float>();
-				animData->timings[0] = fTiming;
-				animData->timings[1] = fTiming;
-				animData->timings[2] = fTiming;
+				animData->setCurrentTiming(0, fTiming);
+				animData->setCurrentTiming(1, fTiming);
+				animData->setCurrentTiming(2, fTiming);
 			}
 			else if (timing.is<sol::table>() && timing.as<sol::table>().size() == 3) {
 				auto timings = timing.as<sol::table>();
-				animData->timings[0] = timings[1];
-				animData->timings[1] = timings[2];
-				animData->timings[2] = timings[3];
+				animData->setCurrentTiming(0, timings[1]);
+				animData->setCurrentTiming(1, timings[2]);
+				animData->setCurrentTiming(2, timings[3]);
 			}
 		}
 	}

@@ -20,6 +20,9 @@ namespace TES3 {
 
 	// Engine sign-extends animGroupSourceIndices, limiting usable indices to 0..127.
 	constexpr int MaxSourceCount = 128;
+
+	// Engine reads 255 as -1 for "no source".
+	constexpr int NoAnimGroupSourceIndex = 255;
 	constexpr float fixedPointSpeedScale = 256.0f;
 
 	//
@@ -106,10 +109,10 @@ namespace TES3 {
 
 		if (jumpToLoopEnd) {
 			// Advance the lower section animation directly to the end of the loop.
-			auto lowerGroup = currentAnimGroups[0];
-			if (AnimationGroup::getActionClass(lowerGroup) == AnimGroupActionClass::Looping) {
-				const int Action_Looping_LoopEnd = 3;
-				auto loopEndTiming = animationGroups[int(lowerGroup)]->actionTimings[Action_Looping_LoopEnd];
+			const auto lowerGroup = currentAnimGroups[0];
+			if (lowerGroup <= AnimGroupID::Last && animationGroups[int(lowerGroup)] &&
+				AnimationGroup::getActionClass(lowerGroup) == AnimGroupActionClass::Looping) {
+				auto loopEndTiming = animationGroups[int(lowerGroup)]->actionTimings[AnimationGroup::ActionIndex::Looping_LoopEnd];
 
 				// Only move timing forward. Apply to all sections with the same animation as the lower section.
 				if (timings[0] < loopEndTiming) {
@@ -128,13 +131,20 @@ namespace TES3 {
 		timings[bodySection] = t;
 
 		// Update index of next soundgen event.
-		int i, count = animGroupSoundGenCounts[int(groupId)];
-		for (i = 0; i < count; ++i) {
-			if (t <= animGroupSoundGens[int(groupId)][i]->startTime) {
-				break;
-			}
+		const std::span soundGens{ animGroupSoundGens[int(groupId)], animGroupSoundGenCounts[int(groupId)] };
+		const auto nextSoundGen = std::ranges::find_if(soundGens, [t](const auto key) { return t <= key->startTime; });
+		currentSoundGenIndices[bodySection] = int(nextSoundGen - soundGens.begin());
+	}
+
+	void AnimationDataVanilla::setCurrentTiming(int bodySection, float t) {
+		auto groupId = currentAnimGroups[bodySection];
+		if (int(groupId) <= int(AnimGroupID::Last)) {
+			setTiming(groupId, bodySection, t);
 		}
-		currentSoundGenIndices[bodySection] = i;
+		else {
+			timings[bodySection] = t;
+			currentSoundGenIndices[bodySection] = 0;
+		}
 	}
 
 	void AnimationData::swapAnimationGroups(AnimGroupID animationGroup1, AnimGroupID animationGroup2) {
@@ -152,7 +162,7 @@ namespace TES3 {
 
 			if (group == g1 || group == g2) {
 				// Ensure correct sequence is activated.
-				int prevSource = currentAnimGroupSources[i], newSource = animGroupSourceIndices[group];
+				int prevSource = currentAnimGroupSources[i], newSource = getAnimGroupSource(AnimGroupID(group));
 				if (prevSource != newSource) {
 					if (prevSource != -1) {
 						auto prevSeq = customSources[prevSource].at(i);
@@ -160,16 +170,20 @@ namespace TES3 {
 							manager->deactivateSequence(prevSeq);
 						}
 					}
-					auto newSeq = customSources[newSource].at(i);
-					if (newSeq) {
-						manager->activateSequence(newSeq);
+					if (newSource != -1) {
+						auto newSeq = customSources[newSource].at(i);
+						if (newSeq) {
+							manager->activateSequence(newSeq);
+						}
 					}
 					currentAnimGroupSources[i] = newSource;
 				}
 
-				// Reset timing to the start of the current action.
-				float t = animationGroups[group]->actionTimings[currentActionIndices[i]];
-				setTiming(AnimGroupID(group), i, t);
+				// Reset timing to the start of the current action. A swapped-in slot may be empty.
+				if (animationGroups[group]) {
+					float t = animationGroups[group]->actionTimings[currentActionIndices[i]];
+					setTiming(AnimGroupID(group), i, t);
+				}
 			}
 		}
 
@@ -208,8 +222,20 @@ namespace TES3 {
 		return std::ref(loopCounts);
 	}
 
-	std::reference_wrapper<decltype(AnimationDataVanilla::timings)> AnimationDataVanilla::getTimings() {
-		return std::ref(timings);
+	AnimationDataVanilla::TimingView::iterator AnimationDataVanilla::TimingView::begin() const {
+		return animationData->timings;
+	}
+
+	AnimationDataVanilla::TimingView::iterator AnimationDataVanilla::TimingView::end() const {
+		return animationData->timings + 3;
+	}
+
+	size_t AnimationDataVanilla::TimingView::size() const {
+		return 3;
+	}
+
+	AnimationDataVanilla::TimingView AnimationDataVanilla::getTimings() {
+		return { this };
 	}
 
 	std::reference_wrapper<decltype(AnimationDataVanilla::animationGroups)> AnimationDataVanilla::getAnimationGroups() {
@@ -449,8 +475,8 @@ namespace TES3 {
 		animGroupSoundGenCounts[i] = soundGenCount;
 		if (soundGenCount > 0) {
 			auto soundGenArray = se::memory::_new<AnimationGroup::SoundGenKey*>(soundGenCount);
-			for (int i = 0; i < soundGenCount; ++i) {
-				soundGenArray[i] = animGroup->soundGenKeys + i;
+			for (unsigned int keyIndex = 0; keyIndex < soundGenCount; ++keyIndex) {
+				soundGenArray[keyIndex] = animGroup->soundGenKeys + keyIndex;
 			}
 			animGroupSoundGens[i] = soundGenArray;
 		}
@@ -470,6 +496,15 @@ namespace TES3 {
 
 		mergeAnimGroups(kfData->animationGroups, OverrideSourceIndex);
 		return true;
+	}
+
+	int AnimationData::getAnimGroupSource(AnimGroupID groupId) const {
+		int sourceIndex = animGroupSourceIndices[int(groupId)];
+		return sourceIndex == NoAnimGroupSourceIndex ? -1 : sourceIndex;
+	}
+
+	AnimationGroup* AnimationData::getAnimGroup(AnimGroupID groupId) const {
+		return groupId <= AnimGroupID::Last ? animationGroups[int(groupId)] : nullptr;
 	}
 
 	const auto TES3_animationSequenceNames = reinterpret_cast<const char**>(0x7889CC);
@@ -657,6 +692,23 @@ namespace TES3 {
 		updateMovementDelta(timings[0], &unused, true);
 	}
 
+	// Resync playing sections to their group's source and restart timings. Call while deactivated.
+	void AnimationData::resyncSectionSources(AnimGroupID restartGroup) {
+		for (int i = 0; i < BodySectionCount; ++i) {
+			auto groupId = currentAnimGroups[i];
+			if (groupId > AnimGroupID::Last || animationGroups[int(groupId)] == nullptr) {
+				continue;
+			}
+
+			const int sourceIndex = getAnimGroupSource(groupId);
+			if (currentAnimGroupSources[i] != sourceIndex || groupId == restartGroup) {
+				currentAnimGroupSources[i] = sourceIndex;
+				float t = animationGroups[int(groupId)]->actionTimings[currentActionIndices[i]];
+				setTiming(groupId, i, t);
+			}
+		}
+	}
+
 	bool AnimationData::applyTargetGroup(const TargetAnimGroup& targetGroup) {
 		int sourceIndex = targetGroup.sourceIndex;
 
@@ -664,19 +716,8 @@ namespace TES3 {
 		deactivateSources();
 		mergeAnimGroup(targetGroup.group, sourceIndex);
 
-		// Reset source indices and timings to the start of the action for any currently running anims, if they use the new group.
-		for (int i = 0; i < BodySectionCount; ++i) {
-			auto groupId = int(currentAnimGroups[i]);
-			if (groupId > int(AnimGroupID::Last) || animationGroups[groupId] == nullptr) {
-				continue;
-			}
-			if (animGroupSourceIndices[groupId] == sourceIndex && currentAnimGroupSources[i] != sourceIndex) {
-				currentAnimGroupSources[i] = sourceIndex;
-				float t = animationGroups[groupId]->actionTimings[currentActionIndices[i]];
-				setTiming(AnimGroupID(groupId), i, t);
-			}
-		}
-	reactivateSources();
+		resyncSectionSources();
+		reactivateSources();
 
 		return true;
 	}
@@ -697,9 +738,17 @@ namespace TES3 {
 		int prevSource = currentAnimGroupSources[bodySection], newSource = currentAnimGroupSources[0];
 		if (newSource != prevSource) {
 			if (prevSource != -1) {
-				manager->deactivateSequence(customSources[prevSource].at(bodySection));
+				auto prevSeq = customSources[prevSource].at(bodySection);
+				if (prevSeq) {
+					manager->deactivateSequence(prevSeq);
+				}
 			}
-			manager->activateSequence(customSources[newSource].at(bodySection));
+			if (newSource != -1) {
+				auto newSeq = customSources[newSource].at(bodySection);
+				if (newSeq) {
+					manager->activateSequence(newSeq);
+				}
+			}
 			currentAnimGroupSources[bodySection] = newSource;
 		}
 	}
@@ -762,20 +811,8 @@ namespace TES3 {
 		// Merge in groups from this anim.
 		deactivateSources();
 		mergeAnimGroups(kfData->animationGroups, sourceIndex);
-
-		// Reset source indices and timings to the start of the action for any currently running anims, if they use any of the new groups.
-		for (int i = 0; i < BodySectionCount; ++i) {
-			auto groupId = int(currentAnimGroups[i]);
-			if (groupId > int(AnimGroupID::Last) || animationGroups[groupId] == nullptr) {
-				continue;
-			}
-			if (animGroupSourceIndices[groupId] == sourceIndex && currentAnimGroupSources[i] != sourceIndex) {
-				currentAnimGroupSources[i] = sourceIndex;
-				float t = animationGroups[groupId]->actionTimings[currentActionIndices[i]];
-				setTiming(AnimGroupID(groupId), i, t);
-			}
-		}
-	reactivateSources();
+		resyncSectionSources();
+		reactivateSources();
 
 		return true;
 	}
@@ -851,19 +888,7 @@ namespace TES3 {
 			}
 		}
 
-		// Reset source indices and timings to the start of the action for any currently running anims.
-		for (int i = 0; i < BodySectionCount; ++i) {
-			auto groupId = int(currentAnimGroups[i]);
-			if (groupId > int(AnimGroupID::Last) || animationGroups[groupId] == nullptr) {
-				continue;
-			}
-			if (currentAnimGroupSources[i] != animGroupSourceIndices[groupId]) {
-				currentAnimGroupSources[i] = animGroupSourceIndices[groupId];
-				float t = animationGroups[groupId]->actionTimings[currentActionIndices[i]];
-				setTiming(AnimGroupID(groupId), i, t);
-			}
-		}
-
+		resyncSectionSources();
 		reactivateSources();
 	}
 

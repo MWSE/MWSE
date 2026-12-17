@@ -9,6 +9,17 @@
 
 namespace TES3 {
 	struct AnimationDataVanilla {
+		struct TimingView {
+			using value_type = float;
+			using iterator = float*;
+
+			AnimationDataVanilla* animationData;
+
+			iterator begin() const;
+			iterator end() const;
+			size_t size() const;
+		};
+
 		struct SequenceGroup {
 			NI::Sequence* lower;
 			NI::Sequence* upper;
@@ -85,6 +96,7 @@ namespace TES3 {
 		void playAnimationGroup(AnimGroupID animationGroup, int startFlag = 0, int loopCount = -1);
 		void cancelAnimationLoop(bool jumpToLoopEnd);
 		void setTiming(AnimGroupID groupId, int bodySection, float t);
+		void setCurrentTiming(int bodySection, float t);
 
 		float getCastSpeed() const;
 		void setCastSpeed(float speed);
@@ -92,7 +104,7 @@ namespace TES3 {
 		std::reference_wrapper<decltype(currentAnimGroups)> getCurrentAnimGroups();
 		std::reference_wrapper<decltype(currentActionIndices)> getCurrentActionIndices();
 		std::reference_wrapper<decltype(loopCounts)> getLoopCounts();
-		std::reference_wrapper<decltype(timings)> getTimings();
+		TimingView getTimings();
 		std::reference_wrapper<decltype(animationGroups)> getAnimationGroups();
 		std::reference_wrapper<decltype(keyframeSources)> getKeyframeSources();
 		std::reference_wrapper<decltype(currentAnimGroupSources)> getCurrentAnimGroupSources();
@@ -148,11 +160,14 @@ namespace TES3 {
 
 		void deactivateSources();
 		void reactivateSources();
+		void resyncSectionSources(AnimGroupID restartGroup = AnimGroupID::NONE);
 
 		bool applyTargetGroup(const TargetAnimGroup& targetGroup);
 		bool getVanillaTarget(AnimGroupID groupId, TargetAnimGroup& out_target);
 		bool hasNamedGroup(std::string_view name);
 		void mergeAnimGroup(AnimationGroup* animGroup, int sourceIndex);
+		int getAnimGroupSource(AnimGroupID groupId) const;
+		AnimationGroup* getAnimGroup(AnimGroupID groupId) const;
 		std::string getSequenceName(int sourceIndex, int bodySection) const;
 		bool setOverrideSourceKeyframes(KeyframeDefinition* animData);
 		void onSectionInheritAnim(int bodySection);

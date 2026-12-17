@@ -11,6 +11,29 @@
 #include "NIGeometry.h"
 #include "NIKeyframeManager.h"
 
+namespace sol {
+	template <>
+	struct usertype_container<TES3::AnimationDataVanilla::TimingView>
+		: container_detail::usertype_container_default<TES3::AnimationDataVanilla::TimingView> {
+		using TimingView = TES3::AnimationDataVanilla::TimingView;
+
+		static int set(lua_State* L) {
+			auto& view = stack::unqualified_get<TimingView>(L, 1);
+			auto index = stack::unqualified_get<ptrdiff_t>(L, 2) - 1;
+			if (index < 0 || index >= ptrdiff_t(view.size())) {
+				return luaL_error(L, "sol: out of bounds for set on animation timings");
+			}
+
+			view.animationData->setCurrentTiming(int(index), stack::unqualified_get<float>(L, 3));
+			return 0;
+		}
+
+		static int index_set(lua_State* L) {
+			return set(L);
+		}
+	};
+}
+
 namespace mwse::lua {
 	void bindTES3AnimationData() {
 		// Get our lua state.
