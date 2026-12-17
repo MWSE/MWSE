@@ -50,6 +50,7 @@ namespace NI {
 			makeKeyValuePair(&node->keyValuePair, key, value);
 			node->nextNode = buckets[index];
 			buckets[index] = node;
+			++count;
 		}
 
 		bool eraseKey(K& key) {
@@ -60,6 +61,7 @@ namespace NI {
 					deleteKeyValuePair(&(*itt)->keyValuePair);
 					se::memory::_delete(*itt);
 					*itt = next;
+					--count;
 					return true;
 				}
 			}

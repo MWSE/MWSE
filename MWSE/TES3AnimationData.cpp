@@ -8,6 +8,7 @@
 
 #include "LuaManager.h"
 #include "MemoryUtil.h"
+#include "StringUtil.h"
 
 #include "LuaAnimationTriggerEvent.h"
 #include "LuaPlayAnimationGroupEvent.h"
@@ -335,9 +336,9 @@ namespace TES3 {
 	}
 
 	const auto TES3_AnimationData_dtor = reinterpret_cast<void(__thiscall*)(AnimationData*)>(0x46B830);
-	void AnimationData::dtor() {
-		const auto NI_Sequence_deleting_dtor = reinterpret_cast<void(__thiscall*)(NI::Sequence*, char)>(0x4F05E0);
+	const auto NI_Sequence_deleting_dtor = reinterpret_cast<void(__thiscall*)(NI::Sequence*, char)>(0x4F05E0);
 
+	void AnimationData::dtor() {
 		// Clean up all sequences.
 		if (manager) {
 			manager->deactivateAll();
@@ -538,6 +539,31 @@ namespace TES3 {
 				currentAnimGroupSources[section] = -1;
 			}
 		}
+	}
+
+	void AnimationData::destroySourceSequences(int sourceIndex) {
+		auto& source = customSources[sourceIndex];
+
+		for (int section = 0; section < BodySectionCount; ++section) {
+			auto seq = source.at(section);
+			if (seq) {
+				if (manager) {
+					manager->deactivateSequence(seq);
+					manager->removeSequence(seq);
+				}
+				NI_Sequence_deleting_dtor(seq, 1);
+			}
+		}
+
+		for (int section = 0; section < BodySectionCount; ++section) {
+			if (currentAnimGroupSources[section] == sourceIndex) {
+				currentAnimGroupSources[section] = -1;
+			}
+		}
+
+		source.lower = nullptr;
+		source.upper = nullptr;
+		source.leftArm = nullptr;
 	}
 
 	const auto TES3_animationSequenceNames = reinterpret_cast<const char**>(0x7889CC);
@@ -841,14 +867,24 @@ namespace TES3 {
 			return false;
 		}
 
-		// Call source setup function that will add to customAnimDefinitions and customSources.
-		int sourceIndex = customAnimDefinitions.size();
-		bool isBiped = customSources[BaseAnimSourceIndex].upper != nullptr;
+		// Reuse a freed custom slot so existing source indices stay stable.
+		auto freeSlot = std::find(customAnimDefinitions.begin() + VanillaSourceCount, customAnimDefinitions.end(), nullptr);
+		const int sourceIndex = freeSlot - customAnimDefinitions.begin();
+		if (sourceIndex >= MaxSourceCount) {
+			return false;
+		}
 
+		const bool isAppending = freeSlot == customAnimDefinitions.end();
+		const bool isBiped = customSources[BaseAnimSourceIndex].upper != nullptr;
 		if (!setSourceKeyframes(kfData, sourceIndex, isBiped)) {
-			// Setup can only fail before any sequences are created. Remove the slots it appended.
-			customAnimDefinitions.pop_back();
-			customSources.pop_back();
+			// Release the slot if setup failed.
+			if (isAppending) {
+				customAnimDefinitions.pop_back();
+				customSources.pop_back();
+			}
+			else {
+				customAnimDefinitions[sourceIndex] = nullptr;
+			}
 			return false;
 		}
 		kfData->refCount++;
@@ -881,26 +917,37 @@ namespace TES3 {
 	}
 
 	bool AnimationData::removeCustomAnim(std::string_view name) {
-		auto iter = std::find_if(customAnimDefinitions.begin(), customAnimDefinitions.end(),
-			[&](TES3::KeyframeDefinition* anim) { return anim && name == anim->filename; }
+		// Match custom sources case-insensitively to match the model loader cache.
+		auto iter = std::find_if(customAnimDefinitions.begin() + VanillaSourceCount, customAnimDefinitions.end(),
+			[&](TES3::KeyframeDefinition* anim) { return anim && se::string::iequal(name, anim->filename); }
 		);
 		if (iter == customAnimDefinitions.end()) {
 			return false;
 		}
-		int sourceIndex = iter - customAnimDefinitions.begin();
-		auto kfData = *iter;
+		removeCustomAnimAtSource(iter - customAnimDefinitions.begin());
+		return true;
+	}
+
+	void AnimationData::removeCustomAnimAtSource(int sourceIndex) {
+		auto kfData = customAnimDefinitions[sourceIndex];
 
 		deactivateSources();
 
-		// Remove any switched anim groups that use this source.
+		// Revert switched groups inline to avoid nesting deactivate/reactivate.
 		for (auto& tsg : temporarySwitchedGroups) {
 			if (tsg.original.sourceIndex == sourceIndex) {
-				// Set the original anim to a vanilla source.
-				getVanillaTarget(tsg.original.group->groupId, tsg.original);
+				// Fall back to a vanilla group or clear the original target.
+				if (!tsg.original.group || !getVanillaTarget(tsg.original.group->groupId, tsg.original)) {
+					tsg.original = TargetAnimGroup{ nullptr, -1 };
+				}
 			}
 			if (tsg.temporary.sourceIndex == sourceIndex) {
-				// Switch back to the original.
-				revertSwitchedGroup(tsg);
+				if (tsg.original.group) {
+					mergeAnimGroup(tsg.original.group, tsg.original.sourceIndex);
+				}
+				else {
+					clearAnimGroup(tsg.temporary.group->groupId);
+				}
 			}
 		}
 		const auto matchTemporarySourceIndex = [&](const auto& tsg) {
@@ -916,33 +963,37 @@ namespace TES3 {
 				if (getVanillaTarget(AnimGroupID(groupId), vanillaTarget)) {
 					mergeAnimGroup(vanillaTarget.group, vanillaTarget.sourceIndex);
 				}
+				else {
+					clearAnimGroup(AnimGroupID(groupId));
+				}
 			}
 		}
 
-		// Reset timings to the start of the action for any currently running anims, if they were using this source.
-		for (int i = 0; i < BodySectionCount; ++i) {
-			auto groupId = int(currentAnimGroups[i]);
-			if (groupId > int(AnimGroupID::Last) || animationGroups[groupId] == nullptr) {
-				continue;
-			}
-			if (currentAnimGroupSources[i] == sourceIndex) {
-				currentAnimGroupSources[i] = animGroupSourceIndices[groupId];
-				float t = animationGroups[groupId]->actionTimings[currentActionIndices[i]];
-				setTiming(AnimGroupID(groupId), i, t);
+		resyncSectionSources();
+		destroySourceSequences(sourceIndex);
+		reactivateSources();
+
+		// Clear named groups owned by this source before releasing kfData.
+		std::erase_if(namedGroups, [&](const auto& entry) { return entry.second.sourceIndex == sourceIndex; });
+
+		customAnimDefinitions[sourceIndex] = nullptr;
+		DataHandler::get()->nonDynamicData->meshData->releaseKeyframes(kfData);
+	}
+
+	bool AnimationData::removeAllCustomAnims() {
+		bool removedAny = false;
+		for (int sourceIndex = int(customAnimDefinitions.size()) - 1; sourceIndex >= VanillaSourceCount; --sourceIndex) {
+			if (customAnimDefinitions[sourceIndex]) {
+				removeCustomAnimAtSource(sourceIndex);
+				removedAny = true;
 			}
 		}
-	reactivateSources();
-
-		// Clear named groups from available names.
-		for (auto& namedGroup : kfData->namedGroups) {
-			namedGroups.erase(namedGroup.first);
-		}
-
-		return true;
+		return removedAny;
 	}
 
 	void AnimationData::resetCustomAnims() {
 		deactivateSources();
+		temporarySwitchedGroups.clear();
 
 		// Merge in vanilla animations in original priority order.
 		for (int layer = BaseAnimSourceIndex; layer >= 0; --layer) {

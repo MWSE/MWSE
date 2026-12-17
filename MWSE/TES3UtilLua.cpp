@@ -4785,8 +4785,11 @@ namespace mwse::lua {
 			// Add animation, which may exist already.
 			animData->addCustomAnim(kfData);
 			// Make actor use this animation.
-			animData->applyCustomAnim(kfData->filename);
+			bool applied = animData->applyCustomAnim(kfData->filename);
 			meshData->releaseKeyframes(kfData);
+			if (!applied) {
+				throw std::logic_error("Animation file failed to load.");
+			}
 		}
 		else {
 			// Reset animations to default without unloading them.
@@ -4798,6 +4801,24 @@ namespace mwse::lua {
 				mact->setMobileActorFlag(TES3::MobileActorFlag::IdleAnim, false);
 			}
 		}
+	}
+
+	bool removeAnimation(sol::table params) {
+		TES3::Reference* reference = getOptionalParamExecutionReference(params);
+		if (reference == nullptr) {
+			throw std::invalid_argument("Invalid 'reference' parameter provided.");
+		}
+
+		auto animData = reference->getAttachedAnimationData();
+		if (reference->sceneNode == nullptr || animData == nullptr) {
+			return false;
+		}
+
+		const char* animFile = getOptionalParam<const char*>(params, "file", nullptr);
+		if (animFile == nullptr) {
+			return animData->removeAllCustomAnims();
+		}
+		return animData->removeCustomAnim(animFile);
 	}
 
 	void playAnimation(sol::table params) {
@@ -4825,8 +4846,11 @@ namespace mwse::lua {
 			// Add animation, which may exist already.
 			animData->addCustomAnim(kfData);
 			// Make actor use this animation.
-			animData->applyCustomAnim(kfData->filename);
+			bool applied = animData->applyCustomAnim(kfData->filename);
 			meshData->releaseKeyframes(kfData);
+			if (!applied) {
+				throw std::logic_error("Animation file failed to load.");
+			}
 		}
 
 		// Handle numerical and named animation params.
@@ -6586,6 +6610,7 @@ namespace mwse::lua {
 		tes3["random"] = random;
 		tes3["rayTest"] = rayTest;
 		tes3["releaseKey"] = releaseKey;
+		tes3["removeAnimation"] = removeAnimation;
 		tes3["removeEffects"] = removeEffects;
 		tes3["removeItem"] = removeItem;
 		tes3["removeItemData"] = removeItemData;

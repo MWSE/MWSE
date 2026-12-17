@@ -172,6 +172,7 @@ namespace TES3 {
 		int getAnimGroupSource(AnimGroupID groupId) const;
 		AnimationGroup* getAnimGroup(AnimGroupID groupId) const;
 		void clearAnimGroup(AnimGroupID groupId);
+		void destroySourceSequences(int sourceIndex);
 		std::string getSequenceName(int sourceIndex, int bodySection) const;
 		bool setOverrideSourceKeyframes(KeyframeDefinition* animData);
 		void onSectionInheritAnim(int bodySection);
@@ -186,6 +187,8 @@ namespace TES3 {
 		bool addCustomAnim(KeyframeDefinition* kfData);
 		bool applyCustomAnim(std::string_view name);
 		bool removeCustomAnim(std::string_view name);
+		void removeCustomAnimAtSource(int sourceIndex);
+		bool removeAllCustomAnims();
 		void resetCustomAnims();
 
 		std::reference_wrapper<decltype(customSources)> getKeyframeSources();
