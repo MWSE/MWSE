@@ -176,9 +176,6 @@ namespace TES3 {
 
 	struct AnimationGroup : BaseObject {
 		struct LuaEvent {
-			static constexpr unsigned int eventTag = 0x4541554C; // "LUAE"
-
-			unsigned int tag;
 			int refCount;
 			std::string id;
 			std::string param;
@@ -186,17 +183,15 @@ namespace TES3 {
 			LuaEvent(const std::string_view& _id, const std::string_view& _param);
 			~LuaEvent();
 			std::string toString() const;
-			static LuaEvent* toEvent(Sound* sound);
 		};
 		struct SoundGenKey {
+			static constexpr uintptr_t luaEventMark = 1;
+
 			int startFrame; // 0x0
 			float startTime; // 0x4
 			unsigned char volume; // 0x8
 			float pitch; // 0xC
-			union { // 0x10
-				Sound* sound;
-				LuaEvent* event;
-			};
+			Sound* sound; // 0x10. Tagged with luaEventMark when holding a LuaEvent pointer.
 
 			SoundGenKey() = delete;
 			~SoundGenKey() = delete;
@@ -208,6 +203,7 @@ namespace TES3 {
 			void setSound(Sound* sound);
 			LuaEvent* getLuaEvent() const;
 			void setLuaEvent(LuaEvent* event);
+			std::string toString() const;
 		};
 
 		AnimGroupID groupId; // 0x10
