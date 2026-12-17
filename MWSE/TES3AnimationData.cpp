@@ -46,6 +46,14 @@ namespace TES3 {
 
 	const auto TES3_AnimationData_playAnimationGroupForSection = reinterpret_cast<void(__thiscall*)(AnimationDataVanilla*, AnimGroupID, int, int, int)>(0x470AE0);
 	void AnimationDataVanilla::playAnimationGroupForSection(AnimGroupID animationGroup, int bodySection, int startFlag, int loopCount) {
+		if (!triggerPlayAnimationGroupEvent(animationGroup, bodySection, startFlag, loopCount)) {
+			return;
+		}
+
+		playAnimationGroupForSectionVanilla(animationGroup, bodySection, startFlag, loopCount);
+	}
+
+	bool AnimationDataVanilla::triggerPlayAnimationGroupEvent(AnimGroupID& animationGroup, int bodySection, int& startFlag, int& loopCount) {
 		if (mwse::lua::event::PlayAnimationGroupEvent::getEventEnabled()) {
 			const auto stateHandle = mwse::lua::LuaManager::getInstance().getThreadSafeStateHandle();
 			sol::object response = stateHandle.triggerEvent(new mwse::lua::event::PlayAnimationGroupEvent(reinterpret_cast<AnimationData*>(this), int(animationGroup), bodySection, startFlag, loopCount));
@@ -54,7 +62,7 @@ namespace TES3 {
 
 				// Allow event blocking.
 				if (eventData.get_or("block", false)) {
-					return;
+					return false;
 				}
 
 				// Allow overrides.
@@ -64,6 +72,10 @@ namespace TES3 {
 			}
 		}
 
+		return true;
+	}
+
+	void AnimationDataVanilla::playAnimationGroupForSectionVanilla(AnimGroupID animationGroup, int bodySection, int startFlag, int loopCount) {
 		TES3_AnimationData_playAnimationGroupForSection(this, animationGroup, bodySection, startFlag, loopCount);
 	}
 
@@ -507,6 +519,27 @@ namespace TES3 {
 		return groupId <= AnimGroupID::Last ? animationGroups[int(groupId)] : nullptr;
 	}
 
+	void AnimationData::clearAnimGroup(AnimGroupID groupId) {
+		int i = int(groupId);
+
+		animationGroups[i] = nullptr;
+		animGroupSourceIndices[i] = NoAnimGroupSourceIndex;
+		approxRootTravelSpeeds[i] = 0;
+
+		if (animGroupSoundGens[i]) {
+			se::memory::_delete(animGroupSoundGens[i]);
+		}
+		animGroupSoundGens[i] = nullptr;
+		animGroupSoundGenCounts[i] = 0;
+
+		for (int section = 0; section < BodySectionCount; ++section) {
+			if (currentAnimGroups[section] == groupId) {
+				currentAnimGroups[section] = AnimGroupID::NONE;
+				currentAnimGroupSources[section] = -1;
+			}
+		}
+	}
+
 	const auto TES3_animationSequenceNames = reinterpret_cast<const char**>(0x7889CC);
 
 	std::string AnimationData::getSequenceName(int sourceIndex, int bodySection) const {
@@ -529,17 +562,10 @@ namespace TES3 {
 		// This function switches in an animation group temporarily, which is reverted to the original when it is no longer being played.
 		// The temporary switches are checked on every playGroup.
 		// It is a compromise design which is easier than patching every animation group access and comparison.
-		TemporarySwitchedGroup* existingSwitch = nullptr;
 		auto expireSwitch = temporarySwitchedGroups.end();
 
 		for (auto t = temporarySwitchedGroups.begin(); t != temporarySwitchedGroups.end(); ++t) {
-			// Check for matching group id. There may be different animations with the same id, but only one can be active.
-			if (t->temporary.group->groupId == target.group->groupId) {
-				// Re-use already-active matching temporary anim group.
-				t->activeSections[bodySection] = true;
-				existingSwitch = &*t;
-			}
-			else if (t->activeSections[bodySection]) {
+			if (t->temporary.group->groupId != target.group->groupId && t->activeSections[bodySection]) {
 				// De-activate previous temporary anim group.
 				t->activeSections[bodySection] = false;
 				// Retire it if no section is using it.
@@ -554,12 +580,23 @@ namespace TES3 {
 			temporarySwitchedGroups.erase(expireSwitch);
 		}
 
+		// Look up any existing switch after erasing expired entries.
+		TemporarySwitchedGroup* existingSwitch = nullptr;
+		for (auto& t : temporarySwitchedGroups) {
+			if (t.temporary.group->groupId == target.group->groupId) {
+				// Re-use already-active matching temporary anim group.
+				t.activeSections[bodySection] = true;
+				existingSwitch = &t;
+				break;
+			}
+		}
+
 		if (!existingSwitch) {
 			// Set up a new temporary anim group.
 			int groupId = int(target.group->groupId);
 			TemporarySwitchedGroup tsg{
 				target,
-				TargetAnimGroup{ animationGroups[groupId], animGroupSourceIndices[groupId] },
+				TargetAnimGroup{ animationGroups[groupId], getAnimGroupSource(target.group->groupId) },
 				{ false, false, false }
 			};
 			tsg.activeSections[bodySection] = true;
@@ -573,8 +610,6 @@ namespace TES3 {
 				// Replace the anim group without regard to the other body sections. A limitation of this design.
 				existingSwitch->temporary = target;
 				applyTargetGroup(target);
-				// Set the animation for this section to idle, so that the engine can detect the transition between two anim groups with the same id.
-				currentAnimGroups[bodySection] = AnimGroupID::Idle;
 			}
 		}
 	}
@@ -610,15 +645,9 @@ namespace TES3 {
 		}
 		else {
 			// There was no original group present, and the current animation may need to be reset to idle.
-			auto revertGroupId = tsg.temporary.group->groupId;
-			animationGroups[int(revertGroupId)] = nullptr;
-			animGroupSourceIndices[int(revertGroupId)] = -1;
-
-			for (int i = 0; i < BodySectionCount; ++i) {
-				if (currentAnimGroups[i] == revertGroupId) {
-					currentAnimGroups[i] = AnimGroupID::NONE;
-				}
-			}
+			deactivateSources();
+			clearAnimGroup(tsg.temporary.group->groupId);
+			reactivateSources();
 		}
 	}
 
@@ -635,12 +664,15 @@ namespace TES3 {
 			return;
 		}
 
-		// This function is a replacement for the vanilla engine function.
-		// Cancel any active temporary animation for this body section.
+		if (!triggerPlayAnimationGroupEvent(groupId, bodySection, startFlag, loopCount)) {
+			return;
+		}
+
+		// Cancel any active temporary animation only after the event allows the play.
+		const auto previousGroup = getAnimGroup(groupId);
 		revertTemporarySwitches(bodySection);
 
-		// Trigger event and original function.
-		AnimationDataVanilla::playAnimationGroupForSection(groupId, bodySection, startFlag, loopCount);
+		playSwitchedGroupForSection(groupId, bodySection, startFlag, loopCount, previousGroup);
 	}
 
 	void AnimationData::playNamedAnimationGroup(std::string_view name, int bodySection, int startFlag, int loopCount) {
@@ -649,17 +681,47 @@ namespace TES3 {
 			return;
 		}
 
-		auto iter = namedGroups.find(KeyframeDefinition::toCanonicalName(name));
+		const auto canonicalName = KeyframeDefinition::toCanonicalName(name);
+		auto iter = namedGroups.find(canonicalName);
 		if (iter == namedGroups.end()) {
 			return;
 		}
-		auto& namedTarget = iter->second;
+		const auto namedGroupId = iter->second.group->groupId;
+		auto groupId = namedGroupId;
 
-		// Playing named animations is automatically temporary.
-		setTemporarySwitch(namedTarget, bodySection);
+		if (!triggerPlayAnimationGroupEvent(groupId, bodySection, startFlag, loopCount)) {
+			return;
+		}
 
-		// Trigger event and original function.
-		AnimationDataVanilla::playAnimationGroupForSection(namedTarget.group->groupId, bodySection, startFlag, loopCount);
+		// Play redirected group directly without installing a named switch.
+		if (groupId != namedGroupId) {
+			const auto previousGroup = getAnimGroup(groupId);
+			revertTemporarySwitches(bodySection);
+			playSwitchedGroupForSection(groupId, bodySection, startFlag, loopCount, previousGroup);
+			return;
+		}
+
+		// The event can mutate animation data, so resolve the named target again afterwards.
+		iter = namedGroups.find(canonicalName);
+		if (iter == namedGroups.end()) {
+			return;
+		}
+
+		groupId = iter->second.group->groupId;
+		const auto previousGroup = getAnimGroup(groupId);
+		setTemporarySwitch(iter->second, bodySection);
+
+		playSwitchedGroupForSection(groupId, bodySection, startFlag, loopCount, previousGroup);
+	}
+
+	// Force an immediate restart when a switch replaced the group in a slot this section is already playing.
+	void AnimationData::playSwitchedGroupForSection(AnimGroupID groupId, int bodySection, int startFlag, int loopCount, const AnimationGroup* previousGroup) {
+		const bool isImmediate = startFlag != 0;
+		if (isImmediate && currentAnimGroups[bodySection] == groupId && getAnimGroup(groupId) != previousGroup) {
+			currentAnimGroups[bodySection] = AnimGroupID::Idle;
+		}
+
+		playAnimationGroupForSectionVanilla(groupId, bodySection, startFlag, loopCount);
 	}
 
 	void AnimationData::deactivateSources() {
@@ -710,21 +772,22 @@ namespace TES3 {
 	}
 
 	bool AnimationData::applyTargetGroup(const TargetAnimGroup& targetGroup) {
-		int sourceIndex = targetGroup.sourceIndex;
+		const auto targetId = targetGroup.group->groupId;
+		const bool groupChanged = animationGroups[int(targetId)] != targetGroup.group;
 
 		// Merge in group.
 		deactivateSources();
-		mergeAnimGroup(targetGroup.group, sourceIndex);
+		mergeAnimGroup(targetGroup.group, targetGroup.sourceIndex);
 
-		resyncSectionSources();
+		// Restart sections playing a replaced group even if the source index did not change.
+		resyncSectionSources(groupChanged ? targetId : AnimGroupID::NONE);
 		reactivateSources();
 
 		return true;
 	}
 
 	bool AnimationData::hasNamedGroup(std::string_view name) {
-		auto iter = namedGroups.find(KeyframeDefinition::toCanonicalName(name));
-		return iter != namedGroups.end();
+		return namedGroups.contains(KeyframeDefinition::toCanonicalName(name));
 	}
 
 	void AnimationData::onSectionInheritAnim(int bodySection) {

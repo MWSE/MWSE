@@ -93,6 +93,8 @@ namespace TES3 {
 
 		Reference* getReference() const;
 
+		bool triggerPlayAnimationGroupEvent(AnimGroupID& animationGroup, int bodySection, int& startFlag, int& loopCount);
+		void playAnimationGroupForSectionVanilla(AnimGroupID animationGroup, int bodySection, int startFlag, int loopCount);
 		void playAnimationGroup(AnimGroupID animationGroup, int startFlag = 0, int loopCount = -1);
 		void cancelAnimationLoop(bool jumpToLoopEnd);
 		void setTiming(AnimGroupID groupId, int bodySection, float t);
@@ -149,6 +151,7 @@ namespace TES3 {
 		void playAnimationGroup(AnimGroupID animationGroup, int startFlag = 0, int loopCount = -1);
 		void playAnimationGroupForSection(AnimGroupID groupId, int bodySection, int startFlag = 0, int loopCount = -1);
 		void playNamedAnimationGroup(std::string_view name, int bodySection, int startFlag = 0, int loopCount = -1);
+		void playSwitchedGroupForSection(AnimGroupID groupId, int bodySection, int startFlag, int loopCount, const AnimationGroup* previousGroup);
 		bool setSourceKeyframes(KeyframeDefinition* kfData, int sourceIndex, bool isBiped);
 		void makeInPlace(NI::Sequence* sequence);
 		bool linkAnimationSequenceToBones(NI::Sequence** sequences, int sourceIndex);
@@ -168,6 +171,7 @@ namespace TES3 {
 		void mergeAnimGroup(AnimationGroup* animGroup, int sourceIndex);
 		int getAnimGroupSource(AnimGroupID groupId) const;
 		AnimationGroup* getAnimGroup(AnimGroupID groupId) const;
+		void clearAnimGroup(AnimGroupID groupId);
 		std::string getSequenceName(int sourceIndex, int bodySection) const;
 		bool setOverrideSourceKeyframes(KeyframeDefinition* animData);
 		void onSectionInheritAnim(int bodySection);
