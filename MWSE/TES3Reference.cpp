@@ -347,8 +347,12 @@ namespace TES3 {
 						auto modelLoader = TES3::DataHandler::get()->nonDynamicData->meshData;
 						auto keyframes = modelLoader->loadKeyframes(path, "MWSE Anim");
 
-						if (animData && keyframes) {
-							animData->setOverrideSourceKeyframes(keyframes);
+						if (keyframes) {
+							if (animData) {
+								animData->setOverrideSourceKeyframes(keyframes);
+							}
+							// Release the loader reference because setOverrideSourceKeyframes retains its own.
+							modelLoader->releaseKeyframes(keyframes);
 						}
 					}
 					else {

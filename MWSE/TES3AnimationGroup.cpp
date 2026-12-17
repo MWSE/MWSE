@@ -204,6 +204,12 @@ namespace TES3 {
 		namedGroups.~decltype(namedGroups)();
 	}
 
+	void KeyframeDefinition::destroyUncached() {
+		// Failed loads are never cached and keep refCount 0, so vanilla releaseKeyframes cannot free them.
+		dtor();
+		se::memory::_delete(this);
+	}
+
 	void __cdecl KeyframeDefinition::deleteAfterInlinedDtor(KeyframeDefinition* kfData) {
 		// Replaces the final delete on engine teardown paths that inline the vanilla dtor logic
 		// instead of calling it. Only the extended members still need cleaning up here.

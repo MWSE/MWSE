@@ -277,6 +277,9 @@ namespace TES3 {
 		void destroyNamedGroups();
 		static void __cdecl deleteAfterInlinedDtor(KeyframeDefinition* kfData);
 
+		bool hasLowerSequence() const { return sequences[0] != nullptr; }
+		void destroyUncached();
+
 		static std::string toCanonicalName(std::string_view name);
 		static int __cdecl parseSeqTextKeysToAnimGroups(NI::Sequence* sequence, const char* meshPath, KeyframeDefinition* kfData);
 	};

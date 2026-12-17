@@ -14,6 +14,7 @@
 namespace TES3 {
 	constexpr int VanillaSourceCount = 3;
 	constexpr int BaseAnimSourceIndex = 2;
+	constexpr int OverrideSourceIndex = 0;
 	constexpr int BodySectionCount = 3;
 	constexpr float fixedPointSpeedScale = 256.0f;
 
@@ -264,6 +265,8 @@ namespace TES3 {
 		customAnimDefinitions.resize(VanillaSourceCount);
 		std::fill(customAnimDefinitions.begin(), customAnimDefinitions.end(), nullptr);
 
+		ownsOverrideAnimDefinition = false;
+
 		// Set vanilla sequence pointers to some obvious junk data to catch accesses.
 		memset(keyframeSources, 0xCD, sizeof(keyframeSources));
 
@@ -288,9 +291,12 @@ namespace TES3 {
 			}
 		}
 
-		// Release loaded animations. Leave vanilla animations.
+		// Release loaded animations. Leave vanilla animations, which the actor owns.
 		auto modelLoader = DataHandler::get()->nonDynamicData->meshData;
-		for (int i = VanillaSourceCount; i < customAnimDefinitions.size(); ++i) {
+		if (ownsOverrideAnimDefinition) {
+			modelLoader->releaseKeyframes(customAnimDefinitions[OverrideSourceIndex]);
+		}
+		for (int i = VanillaSourceCount; i < int(customAnimDefinitions.size()); ++i) {
 			if (customAnimDefinitions[i]) {
 				modelLoader->releaseKeyframes(customAnimDefinitions[i]);
 			}
@@ -390,12 +396,19 @@ namespace TES3 {
 	}
 
 	bool AnimationData::setOverrideSourceKeyframes(KeyframeDefinition* kfData) {
-		constexpr int specialSourceIndex = 0;
-		bool success = setSourceKeyframes(kfData, specialSourceIndex, true);
-		if (success) {
-			mergeAnimGroups(kfData->animationGroups, specialSourceIndex);
+		auto previousDefinition = customAnimDefinitions[OverrideSourceIndex];
+
+		if (!setSourceKeyframes(kfData, OverrideSourceIndex, true)) {
+			customAnimDefinitions[OverrideSourceIndex] = previousDefinition;
+			return false;
 		}
-		return success;
+
+		// Retain the definition while this override source is installed.
+		kfData->refCount++;
+		ownsOverrideAnimDefinition = true;
+
+		mergeAnimGroups(kfData->animationGroups, OverrideSourceIndex);
+		return true;
 	}
 
 	void AnimationData::mergeAnimGroups(AnimationGroup* firstGroup, int sourceIndex) {

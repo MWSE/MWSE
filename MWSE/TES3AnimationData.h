@@ -122,6 +122,7 @@ namespace TES3 {
 		std::vector<KeyframeDefinition*> customAnimDefinitions;
 		std::unordered_map<std::string_view, TargetAnimGroup> namedGroups;
 		std::vector<TemporarySwitchedGroup> temporarySwitchedGroups;
+		bool ownsOverrideAnimDefinition;
 
 		AnimationData() = delete;
 		~AnimationData() = delete;

@@ -19,6 +19,7 @@
 
 #include "TES3Actor.h"
 #include "TES3Alchemy.h"
+#include "TES3AnimationGroup.h"
 #include "TES3Cell.h"
 #include "TES3DialogueInfo.h"
 #include "TES3GlobalVariable.h"
@@ -149,6 +150,11 @@ namespace TES3 {
 
 	const auto TES3_MeshData_releaseKeyframes = reinterpret_cast<bool (__thiscall*)(MeshData*, KeyframeDefinition*)>(0x4EE720);
 	bool MeshData::releaseKeyframes(KeyframeDefinition* kfData) {
+		// Destroy uncached failed loads directly so vanilla does not underflow refCount from 0.
+		if (kfData && kfData->refCount == 0 && !kfData->hasLowerSequence()) {
+			kfData->destroyUncached();
+			return true;
+		}
 		return TES3_MeshData_releaseKeyframes(this, kfData);
 	}
 
