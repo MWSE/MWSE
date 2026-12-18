@@ -65,6 +65,10 @@ namespace NI {
 #if defined(SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_SPAWNPARTICLES) && SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_SPAWNPARTICLES > 0
 		static constexpr auto _spawnParticles = reinterpret_cast<void(__thiscall*)(ParticleSystemController*, float, float, PerParticleData*)>(SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_SPAWNPARTICLES);
 #endif
+
+	protected:
+		static Point3 rotateSpawnDirectionFromZ(const Point3& axis, const Point3& local);
+		static float randomUnit();
 	};
 	static_assert(sizeof(ParticleSystemController) == 0xC4, "NI::ParticleSystemController failed size validation");
 }

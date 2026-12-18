@@ -297,3 +297,4 @@
 
 // Other random static functions.
 #define SE_NI_GETASSOCIATEDREFERENCE 0x4C3C40
+#define SE_NI_FNADDR_RAND 0x7462D0
