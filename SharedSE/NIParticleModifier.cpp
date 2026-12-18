@@ -122,6 +122,50 @@ namespace NI {
 		radius = r;
 		radiusSquared = r * r;
 	}
+
+	bool SphericalCollider::findHit(const Point3& particlePosition, const Point3& velocity, float remaining, bool isLastHit, CollisionHit& outHit) const {
+		if (!std::isfinite(radius) || !(radius > 0.0f)) {
+			return false;
+		}
+
+		const Point3 offset = particlePosition - position;
+		const float speedSq = velocity.dotProduct(&velocity);
+		const float projection = offset.dotProduct(&velocity);
+		if (!std::isfinite(speedSq) || speedSq == 0.0f || (isLastHit && projection >= 0.0f)) {
+			return false;
+		}
+
+		const float closest = -projection / speedSq;
+		const Point3 nearest = offset + velocity * closest;
+		const float halfChordSq = (radius * radius) - nearest.dotProduct(&nearest);
+		if (!std::isfinite(halfChordSq) || halfChordSq <= 0.0f) {
+			return false;
+		}
+
+		const float halfTime = std::sqrt(halfChordSq / speedSq);
+		const float entry = closest - halfTime;
+
+		// From inside or just after a bounce, use the exit, never the near root.
+		const float hitTime = (!isLastHit && entry > 0.0f) ? entry : (closest + halfTime);
+		if (!(hitTime > 0.0f && hitTime <= remaining)) {
+			return false;
+		}
+
+		const Point3 hitNormal = (offset + velocity * hitTime) / radius;
+		const float margin = std::max(radius, position.length()) * CONTACT_MARGIN;
+		if (!std::isfinite(margin)) {
+			return false;
+		}
+
+		const float reach = (hitNormal.dotProduct(&velocity) > 0.0f) ? (radius - margin) : (radius + margin);
+		const float normalLength = hitNormal.length();
+		const Point3 direction = (normalLength > 0.0f) ? (hitNormal / normalLength) : Point3::ZEROES;
+
+		outHit.time = hitTime;
+		outHit.point = position + direction * reach;
+		outHit.normal = hitNormal;
+		return true;
+	}
 }
 
 #if defined(SE_USE_LUA) && SE_USE_LUA == 1

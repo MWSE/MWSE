@@ -137,6 +137,7 @@ namespace NI {
 
 		float getRadius() const;
 		void setRadius(float r);
+		bool findHit(const Point3& particlePosition, const Point3& velocity, float remaining, bool isLastHit, CollisionHit& outHit) const;
 	};
 	static_assert(sizeof(SphericalCollider) == 0x3C, "NI::SphericalCollider failed size validation");
 }
