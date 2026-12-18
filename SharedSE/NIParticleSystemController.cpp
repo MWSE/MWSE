@@ -12,6 +12,107 @@ namespace NI {
 		return { particleData, particleDataCount };
 	}
 
+	ParticleCollider* ParticleSystemController::findEarliestCollision(const Point3& position, const Point3& velocity, float remaining, const ParticleCollider* lastHitCollider, ParticleCollider::CollisionHit& outHit) const {
+		ParticleCollider* bestCollider = nullptr;
+
+		for (ParticleModifier* modifier = particleColliders.get(); modifier != nullptr; modifier = modifier->nextModifier.get()) {
+			if (!modifier->isInstanceOfType(RTTIStaticPtr::NiParticleCollider)) {
+				continue;
+			}
+
+			auto* collider = static_cast<ParticleCollider*>(modifier);
+			const bool isLastHit = (collider == lastHitCollider);
+			ParticleCollider::CollisionHit candidateHit{};
+			bool hasHit = false;
+
+			if (collider->isInstanceOfType(RTTIStaticPtr::NiPlanarCollider)) {
+				// A plane needs another impact to turn the particle back toward it.
+				if (!isLastHit) {
+					hasHit = static_cast<const PlanarCollider*>(collider)->findHit(
+						position,
+						velocity,
+						remaining,
+						candidateHit
+					);
+				}
+			}
+			else if (collider->isInstanceOfType(RTTIStaticPtr::NiSphericalCollider)) {
+				hasHit = static_cast<const SphericalCollider*>(collider)->findHit(
+					position,
+					velocity,
+					remaining,
+					isLastHit,
+					candidateHit
+				);
+			}
+
+			// Equal times keep the first collider in authored chain order.
+			if (hasHit && (!bestCollider || candidateHit.time < outHit.time)) {
+				bestCollider = collider;
+				outHit = candidateHit;
+			}
+		}
+
+		return bestCollider;
+	}
+
+	bool ParticleSystemController::sweepCollisions(float modifierTime, float dt, PerParticleData* particle, ParticlesData* particlesData) {
+		if (!particlesData || !particlesData->vertex) {
+			return true;
+		}
+
+		float remaining = dt;
+		float currentTime = scaledLastTime;
+		const ParticleCollider* lastHitCollider = nullptr;
+
+		for (int impactCount = 0; impactCount < MAX_COLLISION_IMPACTS; ++impactCount) {
+			if (!(remaining > 0.0f)) {
+				return true;
+			}
+
+			ParticleCollider::CollisionHit bestHit{};
+			ParticleCollider* bestCollider = findEarliestCollision(
+				particlesData->vertex[particle->index],
+				particle->velocity,
+				remaining,
+				lastHitCollider,
+				bestHit
+			);
+
+			if (!bestCollider) {
+				Point3& vertexPosition = particlesData->vertex[particle->index];
+				vertexPosition = vertexPosition + particle->velocity * remaining;
+				return true;
+			}
+
+			const float hitTime = currentTime + bestHit.time;
+			remaining -= bestHit.time;
+			currentTime = hitTime;
+
+			bestCollider->collisionPoint = bestHit.point;
+			bestCollider->collisionTime = hitTime;
+			particlesData->vertex[particle->index] = bestHit.point;
+
+			// Keep whole-vector restitution using the authored plane normal or radial sphere normal.
+			const float twoDot = 2.0f * particle->velocity.dotProduct(&bestHit.normal);
+			particle->velocity = (particle->velocity - bestHit.normal * twoDot) * bestCollider->restitution;
+
+			if (bestCollider->spawnOnCollide) {
+				spawnParticles(modifierTime, modifierTime - remaining, particle);
+			}
+
+			if (bestCollider->dieOnCollide) {
+				removeParticle(particle);
+				return false;
+			}
+
+			lastHitCollider = bestCollider;
+		}
+
+		// Impact budget exhausted: hold at the last contact with the reflected velocity.
+		return true;
+	}
+
 	void ParticleSystemController::removeParticle(PerParticleData* particle) {
 #if defined(SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_REMOVEPARTICLE) && SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_REMOVEPARTICLE > 0
 		_removeParticle(this, particle);

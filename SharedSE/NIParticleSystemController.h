@@ -16,6 +16,8 @@ namespace NI {
 	static_assert(sizeof(ParticleSystemController_vTable) == 0x50, "NI::ParticleSystemController_vTable failed size validation");
 
 	struct ParticleSystemController : TimeController {
+		static constexpr int MAX_COLLISION_IMPACTS = 8;
+
 		float scaledLastTime; // 0x34
 		float speed; // 0x38
 		float speedVariation; // 0x3C
@@ -71,6 +73,8 @@ namespace NI {
 #endif
 
 	protected:
+		ParticleCollider* findEarliestCollision(const Point3& position, const Point3& velocity, float remaining, const ParticleCollider* lastHitCollider, ParticleCollider::CollisionHit& outHit) const;
+		bool sweepCollisions(float modifierTime, float dt, PerParticleData* particle, ParticlesData* particlesData);
 		PerParticleData* addNewChildParticle(float time, float lastTime, PerParticleData* oldParticle);
 
 		static Point3 rotateSpawnDirectionFromZ(const Point3& axis, const Point3& local);
