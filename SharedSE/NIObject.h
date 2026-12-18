@@ -31,6 +31,7 @@ namespace NI {
 			GeometryData_vTable* asGeometryData;
 			Node_vTable* asNode;
 			Object_vTable* asObject;
+			ParticleModifier_vTable* asParticleModifier;
 			Property_vTable* asProperty;
 			Renderer_vTable* asRenderer;
 			SourceTexture_vTable* asSourceTexture;

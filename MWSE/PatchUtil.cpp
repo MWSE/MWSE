@@ -50,6 +50,7 @@
 #include "NIPoint3.h"
 #include "NIFlipController.h"
 #include "NILinesData.h"
+#include "NIParticleModifier.h"
 #include "NIPick.h"
 #include "NIPointLight.h"
 #include "NISortAdjustNode.h"
@@ -2719,6 +2720,10 @@ namespace mwse::patch {
 		auto CollisionSwitch_findIntersectons = &NI::CollisionSwitch::findIntersections;
 		overrideVirtualTableEnforced(0x74F418, 0x10, 0x6D7100, *reinterpret_cast<DWORD*>(&CollisionSwitch_linkObject));
 		overrideVirtualTableEnforced(0x74F418, 0x88, 0x6D6E10, *reinterpret_cast<DWORD*>(&CollisionSwitch_findIntersectons));
+
+		// Patch: Fix spherical NiParticleBomb origin divide-by-zero.
+		auto ParticleBomb_update = &NI::ParticleBomb::update;
+		overrideVirtualTableEnforced(NI::VirtualTableAddress::NiParticleBomb, offsetof(NI::ParticleModifier_vTable, update), SE_NI_PARTICLEBOMB_FNADDR_UPDATE, *reinterpret_cast<DWORD*>(&ParticleBomb_update));
 
 		// Patch: Improve error reporting by including the source mod next to object IDs in load error messages.
 		// In Cell::loadReference:

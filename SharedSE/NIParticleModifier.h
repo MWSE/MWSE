@@ -6,9 +6,21 @@
 #include "NIPoint4.h"
 
 namespace NI {
+	struct ParticleModifier_vTable : Object_vTable {
+		void(__thiscall* addToTarget)(ParticleModifier*, ParticleSystemController*); // 0x2C
+		void(__thiscall* removeFromTarget)(ParticleModifier*, ParticleSystemController*); // 0x30
+		bool(__thiscall* update)(ParticleModifier*, float, PerParticleData*); // 0x34
+		void(__thiscall* initialize)(ParticleModifier*, PerParticleData*); // 0x38
+	};
+	static_assert(sizeof(ParticleModifier_vTable) == 0x3C, "NI::ParticleModifier_vTable failed size validation");
+
 	struct ParticleModifier : Object {
 		Pointer<ParticleModifier> nextModifier; // 0x8
 		Object* controller; // 0xC
+
+		bool update(float time, PerParticleData* particle);
+		void initialize(PerParticleData* particle);
+		bool updateNext(float time, PerParticleData* particle);
 	};
 	static_assert(sizeof(ParticleModifier) == 0x10, "NI::ParticleModifier failed size validation");
 
@@ -46,6 +58,12 @@ namespace NI {
 		SymmetryType symmetryType; // 0x24
 		Point3 position; // 0x28
 		Point3 direction; // 0x34
+
+		bool update(float time, PerParticleData* particle);
+
+#if defined(SE_NI_PARTICLEBOMB_FNADDR_UPDATE) && SE_NI_PARTICLEBOMB_FNADDR_UPDATE > 0
+		static constexpr auto _update = reinterpret_cast<bool(__thiscall*)(ParticleBomb*, float, PerParticleData*)>(SE_NI_PARTICLEBOMB_FNADDR_UPDATE);
+#endif
 	};
 	static_assert(sizeof(ParticleBomb) == 0x40, "NI::ParticleBomb failed size validation");
 
