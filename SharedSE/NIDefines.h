@@ -37,6 +37,7 @@ namespace NI {
 	struct BoxBound;
 	struct BoxBoundingVolume;
 	struct BSAnimationNode;
+	struct BSPArrayController;
 	struct BSParticleNode;
 	struct Camera;
 	struct CollisionGroup;
