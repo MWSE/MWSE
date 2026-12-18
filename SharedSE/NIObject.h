@@ -32,6 +32,8 @@ namespace NI {
 			Node_vTable* asNode;
 			Object_vTable* asObject;
 			ParticleModifier_vTable* asParticleModifier;
+			ParticlesData_vTable* asParticlesData;
+			ParticleSystemController_vTable* asParticleSystemController;
 			Property_vTable* asProperty;
 			Renderer_vTable* asRenderer;
 			SourceTexture_vTable* asSourceTexture;

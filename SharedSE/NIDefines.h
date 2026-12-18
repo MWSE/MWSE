@@ -125,6 +125,8 @@ namespace NI {
 	struct Node_vTable;
 	struct Object_vTable;
 	struct ParticleModifier_vTable;
+	struct ParticlesData_vTable;
+	struct ParticleSystemController_vTable;
 	struct Property_vTable;
 	struct Renderer_vTable;
 	struct SourceTexture_vTable;

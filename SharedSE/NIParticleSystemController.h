@@ -5,7 +5,15 @@
 #include "NIPoint3.h"
 
 namespace NI {
+	struct Matrix33;
+	struct ParticlesData;
 	struct PerParticleData;
+
+	struct ParticleSystemController_vTable : TimeController_vTable {
+		void(__thiscall* computeStaticTargetBound)(ParticleSystemController*); // 0x48
+		PerParticleData* (__thiscall* addNewParticle)(ParticleSystemController*, float, float, Matrix33*, Point3*, PerParticleData*); // 0x4C
+	};
+	static_assert(sizeof(ParticleSystemController_vTable) == 0x50, "NI::ParticleSystemController_vTable failed size validation");
 
 	struct ParticleSystemController : TimeController {
 		float scaledLastTime; // 0x34
@@ -47,6 +55,16 @@ namespace NI {
 		float lastEmit; // 0xC0
 
 		std::span<PerParticleData> getPerParticleData();
+
+		void removeParticle(PerParticleData* particle);
+		void spawnParticles(float time, float spawnTime, PerParticleData* particle);
+
+#if defined(SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_REMOVEPARTICLE) && SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_REMOVEPARTICLE > 0
+		static constexpr auto _removeParticle = reinterpret_cast<void(__thiscall*)(ParticleSystemController*, PerParticleData*)>(SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_REMOVEPARTICLE);
+#endif
+#if defined(SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_SPAWNPARTICLES) && SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_SPAWNPARTICLES > 0
+		static constexpr auto _spawnParticles = reinterpret_cast<void(__thiscall*)(ParticleSystemController*, float, float, PerParticleData*)>(SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_SPAWNPARTICLES);
+#endif
 	};
 	static_assert(sizeof(ParticleSystemController) == 0xC4, "NI::ParticleSystemController failed size validation");
 }
