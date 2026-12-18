@@ -2722,9 +2722,13 @@ namespace mwse::patch {
 		overrideVirtualTableEnforced(0x74F418, 0x10, 0x6D7100, *reinterpret_cast<DWORD*>(&CollisionSwitch_linkObject));
 		overrideVirtualTableEnforced(0x74F418, 0x88, 0x6D6E10, *reinterpret_cast<DWORD*>(&CollisionSwitch_findIntersectons));
 
-		// Patch: Fix spherical NiParticleBomb origin divide-by-zero and the child spawn cone.
+		// Patch: Fix spherical NiParticleBomb origin divide-by-zero, swept particle collisions, and death-spawning cone/timing.
 		auto ParticleBomb_update = &NI::ParticleBomb::update;
 		overrideVirtualTableEnforced(NI::VirtualTableAddress::NiParticleBomb, offsetof(NI::ParticleModifier_vTable, update), SE_NI_PARTICLEBOMB_FNADDR_UPDATE, *reinterpret_cast<DWORD*>(&ParticleBomb_update));
+
+		auto ParticleSystemController_particleUpdate = &NI::ParticleSystemController::particleUpdate;
+		genCallEnforced(0x709806, SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_PARTICLEUPDATE, *reinterpret_cast<DWORD*>(&ParticleSystemController_particleUpdate));
+		genCallEnforced(0x709A79, SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_PARTICLEUPDATE, *reinterpret_cast<DWORD*>(&ParticleSystemController_particleUpdate));
 
 		auto ParticleSystemController_addNewParticle = &NI::ParticleSystemController::addNewParticle;
 		overrideVirtualTableEnforced(NI::VirtualTableAddress::NiParticleSystemController, offsetof(NI::ParticleSystemController_vTable, addNewParticle), SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_ADDNEWPARTICLE, *reinterpret_cast<DWORD*>(&ParticleSystemController_addNewParticle));

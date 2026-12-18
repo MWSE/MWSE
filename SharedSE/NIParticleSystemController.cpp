@@ -5,11 +5,49 @@
 #include "NIPerParticleData.h"
 
 namespace NI {
+	thread_local const PerParticleData* ParticleSystemController::activeSpawnParent = nullptr;
+	thread_local float ParticleSystemController::activeSpawnAge = 0.0f;
+
 	std::span<PerParticleData> ParticleSystemController::getPerParticleData() {
 		if (particleData == nullptr) {
 			return {};
 		}
 		return { particleData, particleDataCount };
+	}
+
+	void ParticleSystemController::particleUpdate(float time, float timeModifier, PerParticleData* particle, ParticlesData* particlesData) {
+		const float dt = time - scaledLastTime;
+		particle->age += dt;
+		const float modifierTime = time + timeModifier;
+
+		// Preserve strict age > lifeSpan so equality and NaN survive into modifiers.
+		if (particle->age > particle->lifeSpan) {
+			if (spawnOnDeath) {
+				const float overshoot = particle->age - particle->lifeSpan;
+				spawnParticlesWithAge(modifierTime, modifierTime - overshoot, overshoot, particle);
+			}
+			removeParticle(particle);
+			return;
+		}
+
+		if (particleModifiers) {
+			particleModifiers->update(modifierTime, particle);
+		}
+
+		if (!particleColliders) {
+			if (particlesData && particlesData->vertex) {
+				Point3& vertexPosition = particlesData->vertex[particle->index];
+				vertexPosition = vertexPosition + particle->velocity * dt;
+			}
+			particle->lastUpdate = time;
+			return;
+		}
+
+		if (!sweepCollisions(modifierTime, dt, particle, particlesData)) {
+			return;
+		}
+
+		particle->lastUpdate = time;
 	}
 
 	ParticleCollider* ParticleSystemController::findEarliestCollision(const Point3& position, const Point3& velocity, float remaining, const ParticleCollider* lastHitCollider, ParticleCollider::CollisionHit& outHit) const {
@@ -98,7 +136,7 @@ namespace NI {
 			particle->velocity = (particle->velocity - bestHit.normal * twoDot) * bestCollider->restitution;
 
 			if (bestCollider->spawnOnCollide) {
-				spawnParticles(modifierTime, modifierTime - remaining, particle);
+				spawnParticlesWithAge(modifierTime, modifierTime - remaining, remaining, particle);
 			}
 
 			if (bestCollider->dieOnCollide) {
@@ -127,6 +165,16 @@ namespace NI {
 #else
 		throw not_implemented_exception();
 #endif
+	}
+
+	void ParticleSystemController::spawnParticlesWithAge(float time, float spawnTime, float childAge, PerParticleData* particle) {
+		const PerParticleData* previousParent = activeSpawnParent;
+		const float previousAge = activeSpawnAge;
+		activeSpawnParent = particle;
+		activeSpawnAge = childAge;
+		spawnParticles(time, spawnTime, particle);
+		activeSpawnParent = previousParent;
+		activeSpawnAge = previousAge;
 	}
 
 	PerParticleData* ParticleSystemController::addNewParticle(float time, float lastTime, Matrix33* targetToEmitterRotate, Point3* targetAccum, PerParticleData* oldParticle) {
@@ -184,7 +232,7 @@ namespace NI {
 		Point3 childVelocity = rotateSpawnDirectionFromZ(parentAxis, localDirection) * childSpeed;
 
 		const float childLifeSpan = (randomUnit() - 0.5f) * lifespanVariance + lifespan;
-		const float childAge = time - lastTime;
+		const float childAge = (oldParticle == activeSpawnParent) ? activeSpawnAge : (time - lastTime);
 
 		const unsigned short parentIndex = oldParticle->index;
 		if (particlesData->vertex) {

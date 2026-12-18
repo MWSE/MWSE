@@ -58,10 +58,14 @@ namespace NI {
 
 		std::span<PerParticleData> getPerParticleData();
 
+		void particleUpdate(float time, float timeModifier, PerParticleData* particle, ParticlesData* particlesData);
 		void removeParticle(PerParticleData* particle);
 		void spawnParticles(float time, float spawnTime, PerParticleData* particle);
 		PerParticleData* addNewParticle(float time, float lastTime, Matrix33* targetToEmitterRotate, Point3* targetAccum, PerParticleData* oldParticle);
 
+#if defined(SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_PARTICLEUPDATE) && SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_PARTICLEUPDATE > 0
+		static constexpr auto _particleUpdate = reinterpret_cast<void(__thiscall*)(ParticleSystemController*, float, float, PerParticleData*, ParticlesData*)>(SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_PARTICLEUPDATE);
+#endif
 #if defined(SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_REMOVEPARTICLE) && SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_REMOVEPARTICLE > 0
 		static constexpr auto _removeParticle = reinterpret_cast<void(__thiscall*)(ParticleSystemController*, PerParticleData*)>(SE_NI_PARTICLESYSTEMCONTROLLER_FNADDR_REMOVEPARTICLE);
 #endif
@@ -75,10 +79,14 @@ namespace NI {
 	protected:
 		ParticleCollider* findEarliestCollision(const Point3& position, const Point3& velocity, float remaining, const ParticleCollider* lastHitCollider, ParticleCollider::CollisionHit& outHit) const;
 		bool sweepCollisions(float modifierTime, float dt, PerParticleData* particle, ParticlesData* particlesData);
+		void spawnParticlesWithAge(float time, float spawnTime, float childAge, PerParticleData* particle);
 		PerParticleData* addNewChildParticle(float time, float lastTime, PerParticleData* oldParticle);
 
 		static Point3 rotateSpawnDirectionFromZ(const Point3& axis, const Point3& local);
 		static float randomUnit();
+
+		static thread_local const PerParticleData* activeSpawnParent;
+		static thread_local float activeSpawnAge;
 	};
 	static_assert(sizeof(ParticleSystemController) == 0xC4, "NI::ParticleSystemController failed size validation");
 
