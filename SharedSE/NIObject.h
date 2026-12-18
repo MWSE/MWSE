@@ -31,6 +31,7 @@ namespace NI {
 			GeometryData_vTable* asGeometryData;
 			Node_vTable* asNode;
 			Object_vTable* asObject;
+			ParticleCollider_vTable* asParticleCollider;
 			ParticleModifier_vTable* asParticleModifier;
 			ParticlesData_vTable* asParticlesData;
 			ParticleSystemController_vTable* asParticleSystemController;

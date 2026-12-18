@@ -85,12 +85,33 @@ namespace NI {
 	};
 	static_assert(sizeof(ParticleRotation) == 0x24, "NI::ParticleRotation failed size validation");
 
+	struct ParticleCollider_vTable : Object_vTable {
+		void(__thiscall* addToTarget)(ParticleCollider*, ParticleSystemController*); // 0x2C
+		void(__thiscall* removeFromTarget)(ParticleCollider*, ParticleSystemController*); // 0x30
+		bool(__thiscall* update)(ParticleCollider*, float, PerParticleData*); // 0x34
+		void(__thiscall* initialize)(ParticleCollider*, PerParticleData*); // 0x38
+		ParticleCollider* (__thiscall* resolve)(ParticleCollider*, float, float*, PerParticleData*); // 0x3C
+	};
+	static_assert(sizeof(ParticleCollider_vTable) == 0x40, "NI::ParticleCollider_vTable failed size validation");
+
 	struct ParticleCollider : ParticleModifier {
+		struct CollisionHit {
+			float time;
+			Point3 point;
+			Point3 normal;
+		};
+
+		// Scale separation to the collider so float rounding cannot re-hit the same surface.
+		static constexpr float CONTACT_MARGIN = 1e-6f;
+
 		float restitution; // 0x10
 		bool spawnOnCollide; // 0x14
 		bool dieOnCollide; // 0x15
 		Point3 collisionPoint; // 0x18
 		float collisionTime; // 0x24
+
+		bool update(float time, PerParticleData* particle);
+		ParticleCollider* resolve(float initialTime, float* collisionTime, PerParticleData* particle);
 	};
 	static_assert(sizeof(ParticleCollider) == 0x28, "NI::ParticleCollider failed size validation");
 
@@ -101,6 +122,11 @@ namespace NI {
 		Point3 position; // 0x40
 		Point3 xAxis; // 0x4C
 		Point3 yAxis; // 0x58
+
+		bool findHit(const Point3& particlePosition, const Point3& velocity, float remaining, CollisionHit& outHit) const;
+
+	private:
+		static bool isWithinExtent(const Point3& offset, const Point3& axis, float extent);
 	};
 	static_assert(sizeof(PlanarCollider) == 0x64, "NI::PlanarCollider failed size validation");
 
