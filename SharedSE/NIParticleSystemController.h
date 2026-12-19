@@ -78,6 +78,7 @@ namespace NI {
 
 	protected:
 		ParticleCollider* findEarliestCollision(const Point3& position, const Point3& velocity, float remaining, const ParticleCollider* lastHitCollider, ParticleCollider::CollisionHit& outHit) const;
+		void sweepBirthDisplacement(Point3& position, Point3& velocity, float duration) const;
 		bool sweepCollisions(float modifierTime, float dt, PerParticleData* particle, ParticlesData* particlesData);
 		void spawnParticlesWithAge(float time, float spawnTime, float childAge, PerParticleData* particle);
 		PerParticleData* addNewChildParticle(float time, float lastTime, PerParticleData* oldParticle);

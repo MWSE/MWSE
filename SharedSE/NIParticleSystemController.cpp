@@ -94,6 +94,42 @@ namespace NI {
 		return bestCollider;
 	}
 
+	void ParticleSystemController::sweepBirthDisplacement(Point3& position, Point3& velocity, float duration) const {
+		// Sweep the initial child displacement kinematically without triggering
+		// Lua spawn/die flags mid-allocation (which would invalidate the outer
+		// SpawnParticles slot count, cursor, or impact budget).
+		float remaining = duration;
+		const ParticleCollider* lastHitCollider = nullptr;
+
+		for (int impactCount = 0; impactCount < MAX_COLLISION_IMPACTS; ++impactCount) {
+			if (!(remaining > 0.0f)) {
+				return;
+			}
+
+			ParticleCollider::CollisionHit bestHit{};
+			const ParticleCollider* bestCollider = findEarliestCollision(
+				position,
+				velocity,
+				remaining,
+				lastHitCollider,
+				bestHit
+			);
+
+			if (!bestCollider) {
+				position = position + velocity * remaining;
+				return;
+			}
+
+			remaining -= bestHit.time;
+			position = bestHit.point;
+
+			const float twoDot = 2.0f * velocity.dotProduct(&bestHit.normal);
+			velocity = (velocity - bestHit.normal * twoDot) * bestCollider->restitution;
+
+			lastHitCollider = bestCollider;
+		}
+	}
+
 	bool ParticleSystemController::sweepCollisions(float modifierTime, float dt, PerParticleData* particle, ParticlesData* particlesData) {
 		if (!particlesData || !particlesData->vertex) {
 			return true;
@@ -236,7 +272,13 @@ namespace NI {
 
 		const unsigned short parentIndex = oldParticle->index;
 		if (particlesData->vertex) {
-			Point3 childPosition = particlesData->vertex[parentIndex] + childVelocity * childAge;
+			Point3 childPosition = particlesData->vertex[parentIndex];
+			if (particleColliders) {
+				sweepBirthDisplacement(childPosition, childVelocity, childAge);
+			}
+			else {
+				childPosition = childPosition + childVelocity * childAge;
+			}
 			particlesData->vertex[newIndex] = childPosition;
 		}
 
