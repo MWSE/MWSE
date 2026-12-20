@@ -89,6 +89,12 @@ namespace se::string {
 		std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return std::tolower(c); });
 	}
 
+	static inline std::string to_lower_copy(std::string_view s) {
+		std::string lowered{ s };
+		to_lower(lowered);
+		return lowered;
+	}
+
 	//
 	// Morrowind.exe-requiring functions
 	//

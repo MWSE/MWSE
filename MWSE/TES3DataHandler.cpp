@@ -19,6 +19,7 @@
 
 #include "TES3Actor.h"
 #include "TES3Alchemy.h"
+#include "TES3AnimationGroup.h"
 #include "TES3Cell.h"
 #include "TES3DialogueInfo.h"
 #include "TES3GlobalVariable.h"
@@ -140,6 +141,21 @@ namespace TES3 {
 		}
 
 		return keyframeDefinition;
+	}
+
+	const auto TES3_MeshData_releaseMesh = reinterpret_cast<bool (__thiscall*)(MeshData*, NI::Node*)>(0x4EE5B0);
+	bool MeshData::releaseMesh(NI::Node* rootNode) {
+		return TES3_MeshData_releaseMesh(this, rootNode);
+	}
+
+	const auto TES3_MeshData_releaseKeyframes = reinterpret_cast<bool (__thiscall*)(MeshData*, KeyframeDefinition*)>(0x4EE720);
+	bool MeshData::releaseKeyframes(KeyframeDefinition* kfData) {
+		// Destroy uncached failed loads directly so vanilla does not underflow refCount from 0.
+		if (kfData && kfData->refCount == 0 && !kfData->hasLowerSequence()) {
+			kfData->destroyUncached();
+			return true;
+		}
+		return TES3_MeshData_releaseKeyframes(this, kfData);
 	}
 
 	//
@@ -435,6 +451,11 @@ namespace TES3 {
 	const auto TES3_NonDynamicData_findSound = reinterpret_cast<Sound * (__thiscall*)(NonDynamicData*, const char*)>(0x4BA7A0);
 	Sound* NonDynamicData::findSound(const char* id) {
 		return TES3_NonDynamicData_findSound(this, id);
+	}
+
+	const auto TES3_NonDynamicData_getSoundGeneratorSound = reinterpret_cast<Sound * (__thiscall*)(NonDynamicData*, Actor*, int)>(0x4C7E60);
+	Sound* NonDynamicData::getSoundGeneratorSound(Actor* actor, int index) {
+		return TES3_NonDynamicData_getSoundGeneratorSound(this, actor, index);
 	}
 
 	const auto TES3_NonDynamicData_findClass = reinterpret_cast<Class * (__thiscall*)(NonDynamicData*, const char*)>(0x4BA6B0);

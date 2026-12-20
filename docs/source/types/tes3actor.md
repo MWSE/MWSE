@@ -147,6 +147,17 @@ True if this object is an editor marker for a gameplay location. These include t
 
 ***
 
+### `keyframes`
+<div class="search_terms" style="display: none">keyframes</div>
+
+*Read-only*. The actor's keyframe definition. If the actor's model or any animation source changes, read this property again before using the definition.
+
+**Returns**:
+
+* `result` ([tes3keyframeDefinition](../types/tes3keyframeDefinition.md))
+
+***
+
 ### `modified`
 <div class="search_terms" style="display: none">modified, ified</div>
 

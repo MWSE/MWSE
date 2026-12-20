@@ -1715,22 +1715,26 @@ function tes3.iterate(iterator) end
 --- @return fun(): tes3object objectIterator No description yet available.
 function tes3.iterateObjects(filter) end
 
---- Loads an animation and uses it to override existing animations on an actor. Animation groups present in the file will replace the actor's animation groups. The actor's model must be already loaded into memory to have its animations modified. The overridden animations only persist until the actor is unloaded.
+--- Loads a keyframe file and applies its animation groups to an actor. The actor's model must already be loaded. Groups missing from the file keep their current animation, which may come from an earlier custom file.
 --- 
---- Calling this more than once will remove the previous animation override before loading the new animation. Therefore, if applying animations to the player, you should call this before every playAnimation so that different animation mods can co-exist. For NPCs under your mod's control, you only need to do it when the player enters the cell containing the NPC.
+--- Each file adds a separate animation source until a mod removes the file or the actor unloads. Loading the same file again reapplies its groups. Named groups declared in the file's text keys also become available to [`tes3.playAnimation`](https://mwse.github.io/MWSE/apis/tes3/#tes3playanimation).
 --- 
---- Calling this without a file argument will reset the reference's animations to default.
+--- Omitting `file` returns control to the AI and reapplies only the groups in the actor's three vanilla animation sources. This affects other mods' overrides of those groups. Groups found only in custom files keep their current animation. Custom files stay loaded and their named groups remain available.
+--- 
+--- An actor can have up to 125 custom animation files loaded at once. To unload your mod's file, pass its path to [`tes3.removeAnimation`](https://mwse.github.io/MWSE/apis/tes3/#tes3removeanimation). Calling that function without a file unloads all custom files on the actor, including those from other mods.
+--- 
+--- Raises an error if MWSE cannot load or apply the file. This includes files with no animation groups and attempts to exceed the limit. A skeleton mismatch can go undetected because the loader skips bone checks for non-bipeds.
 --- @param params tes3.loadAnimation.params This table accepts the following values:
 --- 
 --- `reference`: tes3mobileActor|tes3mobileCreature|tes3mobileNPC|tes3mobilePlayer|tes3reference|string — The reference to the actor that is having its animations modified.
 --- 
---- `file?`: string — *Optional*. The specified animation base file that will be loaded. e.g. For an animation composed of files anim.nif, xanim.nif and xanim.kf, you should pass file="anim.nif". The animation target skeleton _must_ match the skeleton of the actor to work. i.e. 3rd person anims for NPCs and tes3.player, 1st person anims for firstPersonReference.
+--- `file?`: string — *Optional*. The base file for the animation. For `anim.nif`, `xanim.nif`, and `xanim.kf`, pass `file = "anim.nif"`. The animation must match the actor's skeleton. Use third-person animations for NPCs and `tes3.player`, and first-person animations for `firstPersonReference`.
 function tes3.loadAnimation(params) end
 
 ---Table parameter definitions for `tes3.loadAnimation`.
 --- @class tes3.loadAnimation.params
 --- @field reference tes3mobileActor|tes3mobileCreature|tes3mobileNPC|tes3mobilePlayer|tes3reference|string The reference to the actor that is having its animations modified.
---- @field file? string *Optional*. The specified animation base file that will be loaded. e.g. For an animation composed of files anim.nif, xanim.nif and xanim.kf, you should pass file="anim.nif". The animation target skeleton _must_ match the skeleton of the actor to work. i.e. 3rd person anims for NPCs and tes3.player, 1st person anims for firstPersonReference.
+--- @field file? string *Optional*. The base file for the animation. For `anim.nif`, `xanim.nif`, and `xanim.kf`, pass `file = "anim.nif"`. The animation must match the actor's skeleton. Use third-person animations for NPCs and `tes3.player`, and first-person animations for `firstPersonReference`.
 
 --- Loads a game.
 --- @param filename string The full filename of the save that we want to load, including extension.
@@ -1906,35 +1910,42 @@ function tes3.persuade(params) end
 --- When 'group' is specified, the actor AI is paused while playing the animation, as if in an idle state. When one or more of 'lower', 'upper', or 'shield' are specified without 'group', the actor AI retains control, and the animations are layered. e.g. `tes3.playAnimation{reference = ..., upper = tes3.animationGroup.idle3, loopCount = 0}` will play the idle3 animation once (without looping) on the upper body, while the player or NPC is still able to walk around. Using 'upper' defers combat actions until the animation is done. Using 'shield' still allows combat actions.
 --- 
 --- As a special case, `tes3.playAnimation{reference = ..., group = 0}` returns control to the AI, as the AI knows that is the actor's neutral idle state.
+--- 
+--- The body section parameters and `group` also accept the name of an animation group declared in a file's text keys. To make a name available on a reference, load the file with [`tes3.loadAnimation`](https://mwse.github.io/MWSE/apis/tes3/#tes3loadanimation) or the `mesh` parameter. Names from the actor's base animation files are unavailable. Passing an unavailable name raises an error.
+--- 
+--- Only one named animation can use a given `AsGroup` id at a time. The last named animation you play takes over that id on every body section. While it is active, playing the numeric id on another section also plays that animation.
 --- @param params tes3.playAnimation.params This table accepts the following values:
 --- 
 --- `reference`: tes3mobileActor|tes3mobileCreature|tes3mobileNPC|tes3mobilePlayer|tes3reference|string — The reference that will play the animation.
 --- 
---- `group?`: tes3.animationGroup — *Optional*. The animation group id to start playing -- a value from 0 to 149. Applies the animation to the whole body. Maps to [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) constants.
+--- `group?`: tes3.animationGroup|string — *Optional*. The animation group id to start playing -- a value from 0 to 149 -- or the name of a loaded named animation group. Applies the animation to the whole body. Maps to [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) constants.
 --- 
---- `lower?`: tes3.animationGroup — *Optional*. Sets the animation group id for the lower body. This is used to combine different animations for each body section. Maps to [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) constants.
+--- `lower?`: tes3.animationGroup|string — *Optional*. Sets the animation group id, or the name of a loaded named animation group, for the lower body. This is used to combine different animations for each body section. Maps to [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) constants.
 --- 
---- `upper?`: tes3.animationGroup — *Optional*. Sets the animation group id for the upper body. This is used to combine different animations for each body section. Maps to [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) constants.
+--- `upper?`: tes3.animationGroup|string — *Optional*. Sets the animation group id, or the name of a loaded named animation group, for the upper body. This is used to combine different animations for each body section. Maps to [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) constants.
 --- 
---- `shield?`: tes3.animationGroup — *Optional*. Sets the animation group id for the shield arm. This is used to combine different animations for each body section. Maps to [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) constants.
+--- `shield?`: tes3.animationGroup|string — *Optional*. Sets the animation group id, or the name of a loaded named animation group, for the shield arm. This is used to combine different animations for each body section. Maps to [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) constants.
 --- 
 --- `startFlag?`: tes3.animationStartFlag — *Default*: `tes3.animationStartFlag.immediate`. A flag for starting the group with, using [`tes3.animationStartFlag`](https://mwse.github.io/MWSE/references/animation-start-flags/) constants.
 --- 
 --- `loopCount?`: number — *Default*: `-1`. If provided, the animation will repeat its loop section a given number of times. To make an animation play through once, set loopCount = 0. Defaults to infinite looping.
 --- 
---- `mesh?`: string — *Optional*. You can also use [`tes3.loadAnimation`](https://mwse.github.io/MWSE/apis/tes3/#tes3loadanimation) to reset loaded animations to default.
+--- `idleAnim?`: boolean — *Optional*. Sets whether the actor's AI animation control is paused while the animation plays, as if the actor were in an idle state. Only used when 'group' is provided. Defaults to true, unless every played group is the neutral idle group (id 0), in which case control is returned to the AI.
+--- 
+--- `mesh?`: string — *Optional*. Path to the animation base file to load before playback. The animation must match the actor's skeleton. Beast races use `base_animKnA.nif` by default. The plain `base_anim.nif` uses `xbase_anim.kf`, which has no tracks for the tail bones. Loading a file here can raise the same errors as [`tes3.loadAnimation`](https://mwse.github.io/MWSE/apis/tes3/#tes3loadanimation). The group names are checked after the file loads, so the file stays loaded even when the call then raises an error for an unavailable name. [`tes3.removeAnimation`](https://mwse.github.io/MWSE/apis/tes3/#tes3removeanimation) unloads it.
 function tes3.playAnimation(params) end
 
 ---Table parameter definitions for `tes3.playAnimation`.
 --- @class tes3.playAnimation.params
 --- @field reference tes3mobileActor|tes3mobileCreature|tes3mobileNPC|tes3mobilePlayer|tes3reference|string The reference that will play the animation.
---- @field group? tes3.animationGroup *Optional*. The animation group id to start playing -- a value from 0 to 149. Applies the animation to the whole body. Maps to [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) constants.
---- @field lower? tes3.animationGroup *Optional*. Sets the animation group id for the lower body. This is used to combine different animations for each body section. Maps to [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) constants.
---- @field upper? tes3.animationGroup *Optional*. Sets the animation group id for the upper body. This is used to combine different animations for each body section. Maps to [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) constants.
---- @field shield? tes3.animationGroup *Optional*. Sets the animation group id for the shield arm. This is used to combine different animations for each body section. Maps to [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) constants.
+--- @field group? tes3.animationGroup|string *Optional*. The animation group id to start playing -- a value from 0 to 149 -- or the name of a loaded named animation group. Applies the animation to the whole body. Maps to [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) constants.
+--- @field lower? tes3.animationGroup|string *Optional*. Sets the animation group id, or the name of a loaded named animation group, for the lower body. This is used to combine different animations for each body section. Maps to [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) constants.
+--- @field upper? tes3.animationGroup|string *Optional*. Sets the animation group id, or the name of a loaded named animation group, for the upper body. This is used to combine different animations for each body section. Maps to [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) constants.
+--- @field shield? tes3.animationGroup|string *Optional*. Sets the animation group id, or the name of a loaded named animation group, for the shield arm. This is used to combine different animations for each body section. Maps to [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) constants.
 --- @field startFlag? tes3.animationStartFlag *Default*: `tes3.animationStartFlag.immediate`. A flag for starting the group with, using [`tes3.animationStartFlag`](https://mwse.github.io/MWSE/references/animation-start-flags/) constants.
 --- @field loopCount? number *Default*: `-1`. If provided, the animation will repeat its loop section a given number of times. To make an animation play through once, set loopCount = 0. Defaults to infinite looping.
---- @field mesh? string *Optional*. You can also use [`tes3.loadAnimation`](https://mwse.github.io/MWSE/apis/tes3/#tes3loadanimation) to reset loaded animations to default.
+--- @field idleAnim? boolean *Optional*. Sets whether the actor's AI animation control is paused while the animation plays, as if the actor were in an idle state. Only used when 'group' is provided. Defaults to true, unless every played group is the neutral idle group (id 0), in which case control is returned to the AI.
+--- @field mesh? string *Optional*. Path to the animation base file to load before playback. The animation must match the actor's skeleton. Beast races use `base_animKnA.nif` by default. The plain `base_anim.nif` uses `xbase_anim.kf`, which has no tracks for the tail bones. Loading a file here can raise the same errors as [`tes3.loadAnimation`](https://mwse.github.io/MWSE/apis/tes3/#tes3loadanimation). The group names are checked after the file loads, so the file stays loaded even when the call then raises an error for an unavailable name. [`tes3.removeAnimation`](https://mwse.github.io/MWSE/apis/tes3/#tes3removeanimation) unloads it.
 
 --- Plays the sound responsible for picking up or putting down an item.
 --- @param params tes3.playItemPickupSound.params This table accepts the following values:
@@ -2113,6 +2124,24 @@ function tes3.rayTest(params) end
 --- Simulates releasing a keyboard key.
 --- @param keyCode tes3.scanCode Maps to values in [`tes3.scanCode`](https://mwse.github.io/MWSE/references/scan-codes/) namespace.
 function tes3.releaseKey(keyCode) end
+
+--- Unloads an animation that was loaded onto an actor with [`tes3.loadAnimation`](https://mwse.github.io/MWSE/apis/tes3/#tes3loadanimation), or with the 'mesh' parameter of [`tes3.playAnimation`](https://mwse.github.io/MWSE/apis/tes3/#tes3playanimation). The actor's base animations are never affected.
+--- 
+--- Animation groups that the unloaded file was providing revert to the actor's base animations. They do not revert to another loaded file that also defines them, even if one was loaded earlier.
+--- 
+--- This does not return animation control to the actor's AI. Use [`tes3.loadAnimation`](https://mwse.github.io/MWSE/apis/tes3/#tes3loadanimation) without a file, or `tes3.playAnimation{ reference = ..., group = 0 }`, to do that.
+--- @param params tes3.removeAnimation.params This table accepts the following values:
+--- 
+--- `reference`: tes3mobileActor|tes3mobileCreature|tes3mobileNPC|tes3mobilePlayer|tes3reference|string — The reference to the actor that is having its animations modified.
+--- 
+--- `file?`: string — *Optional*. The animation base file to unload, using the same path that was passed to load it. e.g. file="anim.nif". If not provided, every animation loaded onto the actor is unloaded.
+--- @return boolean removed No description yet available.
+function tes3.removeAnimation(params) end
+
+---Table parameter definitions for `tes3.removeAnimation`.
+--- @class tes3.removeAnimation.params
+--- @field reference tes3mobileActor|tes3mobileCreature|tes3mobileNPC|tes3mobilePlayer|tes3reference|string The reference to the actor that is having its animations modified.
+--- @field file? string *Optional*. The animation base file to unload, using the same path that was passed to load it. e.g. file="anim.nif". If not provided, every animation loaded onto the actor is unloaded.
 
 --- Removes magic effects from a given reference. Requires that either the `effect` or `castType` parameter be provided.
 ---
@@ -3987,6 +4016,7 @@ tes3.event = require("tes3.event")
 ---| `tes3.event.activeMagicEffectIconsUpdated`
 ---| `tes3.event.addSound`
 ---| `tes3.event.addTempSound`
+---| `tes3.event.animationTrigger`
 ---| `tes3.event.attack`
 ---| `tes3.event.attackHit`
 ---| `tes3.event.attackStart`
@@ -4075,6 +4105,8 @@ tes3.event = require("tes3.event")
 ---| `tes3.event.keyUp`
 ---| `tes3.event.keybindTested`
 ---| `tes3.event.keyframesLoad`
+---| `tes3.event.keyframesLoaded`
+---| `tes3.event.keyframesParsed`
 ---| `tes3.event.levelUp`
 ---| `tes3.event.leveledCreaturePicked`
 ---| `tes3.event.leveledItemPicked`

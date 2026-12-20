@@ -1,6 +1,7 @@
 return {
 	type = "value",
 	readOnly = true,
-	description = [[]],
+	description = [[Use `keyframeSources` instead.]],
 	valuetype = "tes3animationDataSequenceGroup[]",
+	deprecated = true,
 }

@@ -1,5 +1,6 @@
 return {
 	type = "value",
 	valuetype = "number",
-	description = [[The animation group for when stunned.]],
+	description = [[Use `animGroupNextStun` instead.]],
+	deprecated = true,
 }

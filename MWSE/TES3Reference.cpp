@@ -307,7 +307,7 @@ namespace TES3 {
 
 		baseObject->setModelPath(path);
 
-		// Update model if it is currently part of the scenegraph.
+		// Update model if it is currently part of the scenegraph. This completely resets the skeleton and scene nodes.
 		if (sceneNode) {
 			reloadAnimation(path);
 		}
@@ -347,8 +347,12 @@ namespace TES3 {
 						auto modelLoader = TES3::DataHandler::get()->nonDynamicData->meshData;
 						auto keyframes = modelLoader->loadKeyframes(path, "MWSE Anim");
 
-						if (animData && keyframes) {
-							animData->setOverrideLayerKeyframes(keyframes);
+						if (keyframes) {
+							if (animData) {
+								animData->setOverrideSourceKeyframes(keyframes);
+							}
+							// Release the loader reference because setOverrideSourceKeyframes retains its own.
+							modelLoader->releaseKeyframes(keyframes);
 						}
 					}
 					else {

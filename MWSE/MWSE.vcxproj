@@ -12,12 +12,14 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ArrayUtil.h" />
+    <ClInclude Include="LuaAnimationTriggerEvent.h" />
     <ClInclude Include="CrashLogFormatter.hpp" />
     <ClInclude Include="LuaCalcChargenStatsEvent.h" />
     <ClInclude Include="LuaCalcHitDetectionConeEvent.h" />
     <ClInclude Include="LuaCalcTouchSpellConeEvent.h" />
     <ClInclude Include="LuaDialogueFilteredEvent.h" />
     <ClInclude Include="LuaKeyframesLoadedEvent.h" />
+    <ClInclude Include="LuaKeyframesParsedEvent.h" />
     <ClInclude Include="LuaMagicAbsorbEvent.h" />
     <ClInclude Include="LuaMagicReflectedEvent.h" />
     <ClInclude Include="LuaMagicReflectEvent.h" />
@@ -486,6 +488,7 @@
     <ClCompile Include="LuaActivationTargetChangedEvent.cpp" />
     <ClCompile Include="LuaActiveMagicEffectIconsUpdatedEvent.cpp" />
     <ClCompile Include="LuaAddTopicEvent.cpp" />
+    <ClCompile Include="LuaAnimationTriggerEvent.cpp" />
     <ClCompile Include="LuaAttackEvent.cpp" />
     <ClCompile Include="LuaAttackStartEvent.cpp" />
     <ClCompile Include="LuaAttackHitEvent.cpp" />
@@ -571,6 +574,7 @@
     <ClCompile Include="LuaKeyEvent.cpp" />
     <ClCompile Include="LuaKeyframesLoadedEvent.cpp" />
     <ClCompile Include="LuaKeyframesLoadEvent.cpp" />
+    <ClCompile Include="LuaKeyframesParsedEvent.cpp" />
     <ClCompile Include="LuaKeyUpEvent.cpp" />
     <ClCompile Include="LuaLeveledCreaturePickedEvent.cpp" />
     <ClCompile Include="LuaLeveledItemPickedEvent.cpp" />

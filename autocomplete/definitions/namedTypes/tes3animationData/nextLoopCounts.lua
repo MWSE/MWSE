@@ -1,5 +1,6 @@
 return {
 	type = "value",
-	description = [[]],
+	description = [[Use `nextLoopCount` instead.]],
 	valuetype = "number",
+	deprecated = true,
 }

@@ -8,7 +8,7 @@
 
 A game object which contains information on actor's animations.
 
-Animations are divided into three layers. The layer 0 is the base layer containing all the base animations for every humanoid in the game, including the player (when in third person). These animations come from `base_anim.nif`. Layer 1 is for female animations. Any animations present in `base_anim_female.nif` override their male counterparts for humanoid races. For beast races, layer 1 animations come from `base_anim_kna.nif`. Layer 2 are the custom animations assigned to the actor.
+Animations are divided into animation sources. Source 0 is the base source containing all the base animations for every humanoid in the game, including the player (when in third person). These animations come from `base_anim.nif`. Source 1 is for female animations. Any animations present in `base_anim_female.nif` override their male counterparts for humanoid races. For beast races, source 1 animations come from `base_animKnA.nif`. Source 2 holds the custom animations assigned to the actor. Each file loaded with [`tes3.loadAnimation`](https://mwse.github.io/MWSE/apis/tes3/#tes3loadanimation), or with the `mesh` parameter of [`tes3.playAnimation`](https://mwse.github.io/MWSE/apis/tes3/#tes3playanimation), adds a further source.
 
 ## Properties
 
@@ -23,6 +23,17 @@ Easy access to the actor's scene node.
 
 ***
 
+### `animationDefinitions`
+<div class="search_terms" style="display: none">animationdefinitions</div>
+
+*Read-only*. A copy of the list of keyframe definitions. Add one to the source index to look up a definition. Empty slots are `nil`. The copy does not keep the definitions alive. If the actor's model or any animation source changes, read this property again.
+
+**Returns**:
+
+* `result` ([tes3keyframeDefinition](../types/tes3keyframeDefinition.md)[])
+
+***
+
 ### `animationGroups`
 <div class="search_terms" style="display: none">animationgroups</div>
 
@@ -31,17 +42,6 @@ Easy access to the actor's scene node.
 **Returns**:
 
 * `result` ([tes3animationGroup](../types/tes3animationGroup.md)[])
-
-***
-
-### `animGroupLayerIndices`
-<div class="search_terms" style="display: none">animgrouplayerindices</div>
-
-*Read-only*. The layer from which each of the actor's animation groups come. Indexed by the [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) namespace. As this is a Lua array access, you will need to add one to the enum index.
-
-**Returns**:
-
-* `result` (number[])
 
 ***
 
@@ -56,10 +56,21 @@ Easy access to the actor's scene node.
 
 ***
 
-### `approxRootTravelDistances`
-<div class="search_terms" style="display: none">approxroottraveldistances</div>
+### `animGroupSourceIndices`
+<div class="search_terms" style="display: none">animgroupsourceindices</div>
 
-*Read-only*. The approximate root node travel distance over a cycle for each of the animation groups, indexed by the [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) namespace. As this is a Lua array access, you will need to add one to the enum index.
+*Read-only*. The layer from which each of the actor's animation groups come. Indexed by the [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) namespace. As this is a Lua array access, you will need to add one to the enum index.
+
+**Returns**:
+
+* `result` (number[])
+
+***
+
+### `approxRootTravelSpeeds`
+<div class="search_terms" style="display: none">approxroottravelspeeds</div>
+
+*Read-only*. The rounded root node travel speed for each of the animation groups, indexed by the [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) namespace. This is the base movement speed in units/sec of the animation. The speed may be 0, which means the animation rate does not scale with move speed. As this is a Lua array access, you will need to add one to the enum index.
 
 **Returns**:
 
@@ -113,17 +124,6 @@ It functions slightly differently to the other animation speed multipliers. It i
 
 ***
 
-### `currentAnimGroupLayers`
-<div class="search_terms" style="display: none">currentanimgrouplayers</div>
-
-*Read-only*. The layer index of the currently playing animation on each of the [body sections](https://mwse.github.io/MWSE/references/animation-body-sections/). As this is a Lua array access, you will need to add one to the enum index.
-
-**Returns**:
-
-* `result` (number[])
-
-***
-
 ### `currentAnimGroups`
 <div class="search_terms" style="display: none">currentanimgroups</div>
 
@@ -148,6 +148,17 @@ It functions slightly differently to the other animation speed multipliers. It i
 	)
 
 	```
+
+***
+
+### `currentAnimGroupSources`
+<div class="search_terms" style="display: none">currentanimgroupsources</div>
+
+*Read-only*. The source index of the currently playing animation on each of the [body sections](https://mwse.github.io/MWSE/references/animation-body-sections/). As this is a Lua array access, you will need to add one to the enum index.
+
+**Returns**:
+
+* `result` (number[])
 
 ***
 
@@ -187,7 +198,9 @@ The time in seconds since the last update.
 ### `hasOverrideAnimations`
 <div class="search_terms" style="display: none">hasoverrideanimations, overrideanimations</div>
 
-*Read-only*. True if the actor has some custom animations in the override layer. For example, drumming or sitting. These are assigned in the Construction Set or using [tes3.loadAnimation](https://mwse.github.io/MWSE/apis/tes3/#tes3loadanimation).
+*Read-only*. True if the actor has some custom animations in the override layer. For example, drumming or sitting. These are assigned in the Construction Set.
+
+This does not report animations loaded with [tes3.loadAnimation](https://mwse.github.io/MWSE/apis/tes3/#tes3loadanimation), which become their own animation sources layered above the override layer rather than replacing it.
 
 **Returns**:
 
@@ -283,10 +296,10 @@ The timing offset of the head morph controller. Used to select either blinking o
 
 ***
 
-### `keyframeLayers`
-<div class="search_terms" style="display: none">keyframelayers</div>
+### `keyframeSources`
+<div class="search_terms" style="display: none">keyframesources</div>
 
-*Read-only*. 
+*Read-only*. The sequence groups of each animation source applied to this actor. The first three entries are the vanilla animation sources, and any additional entries are custom animation sources. Each sequence group holds the sequences for the lower, upper, and left arm body sections. Accessing this property creates a new list of copies; the returned sequence groups are not updated when animation sources are added or changed.
 
 **Returns**:
 
@@ -381,10 +394,10 @@ The animation group queued to play on the lower body when the current animation 
 
 ***
 
-### `nextLoopCounts`
-<div class="search_terms" style="display: none">nextloopcounts</div>
+### `nextLoopCount`
+<div class="search_terms" style="display: none">nextloopcount</div>
 
-
+The loop count for the animation group queued in `nextAnimGroup`, applied to the lower body when the queued group starts.
 
 **Returns**:
 
@@ -472,11 +485,11 @@ The time in seconds until the next blink. It is fixed at 0 while the blink anima
 ### `timings`
 <div class="search_terms" style="display: none">timings</div>
 
-The time in seconds indicating the current position within the animation for each individual body section, indexed by values in the [`tes3.animationBodySection`](https://mwse.github.io/MWSE/references/animation-body-sections/) table.
+The time in seconds indicating the current position within the animation for each individual body section. As this is a Lua array access, you will need to add one to the [`tes3.animationBodySection`](https://mwse.github.io/MWSE/references/animation-body-sections/) enum index.
 
 **Returns**:
 
-* `result` (table&lt;[tes3.animationBodySection](../references/animation-body-sections.md), number&gt;)
+* `result` (number[])
 
 ***
 
@@ -511,7 +524,7 @@ local result = myObject:getReference()
 ### `playAnimationGroup`
 <div class="search_terms" style="display: none">playanimationgroup</div>
 
-This method plays an animation group on the related actor, invoking `playGroup` event.
+This method plays an animation group on the related actor, invoking the `playGroup` event.
 
 ```lua
 myObject:playAnimationGroup(animationGroup, startFlag, loopCount)
@@ -525,19 +538,19 @@ myObject:playAnimationGroup(animationGroup, startFlag, loopCount)
 
 ***
 
-### `playAnimationGroupForIndex`
-<div class="search_terms" style="display: none">playanimationgroupforindex</div>
+### `playAnimationGroupForSection`
+<div class="search_terms" style="display: none">playanimationgroupforsection</div>
 
-This method plays an animation group on the provided body section of related actor, invoking `playGroup` event.
+This method plays an animation group on the provided body section of related actor, invoking the `playGroup` event.
 
 ```lua
-myObject:playAnimationGroupForIndex(animationGroup, triIndex, startFlag, loopCount)
+myObject:playAnimationGroupForSection(animationGroup, section, startFlag, loopCount)
 ```
 
 **Parameters**:
 
 * `animationGroup` ([tes3.animationGroup](../references/animation-groups.md)): The animation group to play. A value from [`tes3.animationGroup`](https://mwse.github.io/MWSE/references/animation-groups/) namespace.
-* `triIndex` ([tes3.animationBodySection](../references/animation-body-sections.md)): The body section on which to play the animation. A value from [`tes3.animationBodySection`](https://mwse.github.io/MWSE/references/animation-body-sections/) namespace.
+* `section` ([tes3.animationBodySection](../references/animation-body-sections.md)): The body section on which to play the animation. A value from [`tes3.animationBodySection`](https://mwse.github.io/MWSE/references/animation-body-sections/) namespace.
 * `startFlag` ([tes3.animationStartFlag](../references/animation-start-flags.md)): A flag for starting the group with, using [`tes3.animationStartFlag`](https://mwse.github.io/MWSE/references/animation-start-flags/) constants.
 * `loopCount` (number): If provided, the animation will repeat its loop section a given number of times. To make an animation play through once, set loopCount = 0, while -1 is used for infinite looping.
 
@@ -569,7 +582,7 @@ local success = myObject:setOverrideLayerKeyframes(kfData)
 
 **Parameters**:
 
-* `kfData` (tes3keyframeDefinition): 
+* `kfData` ([tes3keyframeDefinition](../types/tes3keyframeDefinition.md)): 
 
 **Returns**:
 
