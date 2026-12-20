@@ -4,6 +4,11 @@
 #include "NIPoint3.h"
 
 namespace NI {
+	struct ParticlesData_vTable : TriBasedGeometryData_vTable {
+		void(__thiscall* setActiveParticleCount)(ParticlesData*, unsigned short); // 0x4C
+	};
+	static_assert(sizeof(ParticlesData_vTable) == 0x50, "NI::ParticlesData_vTable failed size validation");
+
 	struct ParticlesData : TriBasedGeometryData {
 		float radius; // 0x38
 		unsigned short activeCount; // 0x3C
@@ -12,6 +17,7 @@ namespace NI {
 		static Pointer<ParticlesData> create(unsigned short vertexCount, Point3* vertices, Point3* normals, PackedColor* colors);
 		static Pointer<ParticlesData> create(unsigned short vertexCount, bool hasNormals, bool hasColors);
 
+		void setActiveParticleCount(unsigned short count);
 		std::span<float> getSizes();
 	};
 	static_assert(sizeof(ParticlesData) == 0x44, "NI::ParticlesData failed size validation");

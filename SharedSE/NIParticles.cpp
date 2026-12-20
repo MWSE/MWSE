@@ -79,6 +79,10 @@ namespace NI {
 #endif
 	}
 
+	void ParticlesData::setActiveParticleCount(unsigned short count) {
+		vTable.asParticlesData->setActiveParticleCount(this, count);
+	}
+
 	std::span<float> ParticlesData::getSizes() {
 		if (sizes) {
 			return std::span(sizes, vertexCount);
